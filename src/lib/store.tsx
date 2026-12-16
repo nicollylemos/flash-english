@@ -1,0 +1,223 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { AppData, Card, CardInput, Rating, Settings } from "./types";
+import { loadData, saveData } from "./storage";
+import { newSrs, schedule } from "./srs";
+import { SEED_CARDS } from "./seed";
+import { todayKey, uid } from "./utils";
+
+const DEFAULT_SETTINGS: Settings = { direction: "en-pt", accent: "en-US", newPerSession: 15 };
+
+function makeCard(input: CardInput, now = Date.now()): Card {
+  return {
+    id: uid(),
+    en: input.en.trim(),
+    pt: input.pt.trim(),
+    examples: input.examples.filter((e) => e.en.trim() || e.pt.trim()),
+    image: input.image?.trim() || undefined,
+    tags: input.tags,
+    createdAt: now,
+    updatedAt: now,
+    srs: newSrs(now),
+    sentences: [],
+  };
+}
+
+function initialData(): AppData {
+  const now = Date.now();
+  return {
+    version: 1,
+    cards: SEED_CARDS.map((c, i) => makeCard(c, now + i)),
+    settings: DEFAULT_SETTINGS,
+    studyDays: [],
+  };
+}
+
+/** Garante formato válido ao carregar/importar. */
+function sanitize(raw: unknown): AppData {
+  const d = raw as Partial<AppData> | null;
+  if (!d || !Array.isArray(d.cards)) throw new Error("Arquivo inválido");
+  const cards: Card[] = d.cards
+    .filter((c) => c && typeof c.en === "string" && typeof c.pt === "string")
+    .map((c) => ({
+      ...c,
+      id: c.id || uid(),
+      examples: Array.isArray(c.examples) ? c.examples : [],
+      tags: Array.isArray(c.tags) ? c.tags : [],
+      sentences: Array.isArray(c.sentences) ? c.sentences : [],
+      createdAt: c.createdAt ?? Date.now(),
+      updatedAt: c.updatedAt ?? Date.now(),
+      srs: { ...newSrs(), ...(c.srs ?? {}) },
+    }));
+  return {
+    version: 1,
+    cards,
+    settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) },
+    studyDays: Array.isArray(d.studyDays) ? d.studyDays : [],
+  };
+}
+
+interface Store {
+  ready: boolean;
+  data: AppData;
+  cards: Card[];
+  settings: Settings;
+  addCard: (input: CardInput) => Card;
+  updateCard: (id: string, input: CardInput) => void;
+  deleteCard: (id: string) => void;
+  rateCard: (id: string, rating: Rating) => void;
+  resetProgress: (id: string) => void;
+  addSentence: (id: string, text: string) => void;
+  deleteSentence: (cardId: string, sentenceId: string) => void;
+  updateSettings: (patch: Partial<Settings>) => void;
+  importData: (raw: unknown, mode: "replace" | "merge") => number;
+  clearAll: () => void;
+  restoreSample: () => void;
+}
+
+const StoreContext = createContext<Store | null>(null);
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [data, setData] = useState<AppData>(() => ({ version: 1, cards: [], settings: DEFAULT_SETTINGS, studyDays: [] }));
+  const [ready, setReady] = useState(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
+  useEffect(() => {
+    let alive = true;
+    loadData().then((stored) => {
+      if (!alive) return;
+      let next: AppData;
+      try {
+        next = stored ? sanitize(stored) : initialData();
+      } catch {
+        next = initialData();
+      }
+      setData(next);
+      setReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => saveData(data), 250);
+  }, [data, ready]);
+
+  const mutateCard = useCallback((id: string, fn: (c: Card) => Card) => {
+    setData((d) => ({ ...d, cards: d.cards.map((c) => (c.id === id ? fn(c) : c)) }));
+  }, []);
+
+  const addCard = useCallback((input: CardInput) => {
+    const card = makeCard(input);
+    setData((d) => ({ ...d, cards: [card, ...d.cards] }));
+    return card;
+  }, []);
+
+  const updateCard = useCallback(
+    (id: string, input: CardInput) =>
+      mutateCard(id, (c) => ({
+        ...c,
+        en: input.en.trim(),
+        pt: input.pt.trim(),
+        examples: input.examples.filter((e) => e.en.trim() || e.pt.trim()),
+        image: input.image?.trim() || undefined,
+        tags: input.tags,
+        updatedAt: Date.now(),
+      })),
+    [mutateCard],
+  );
+
+  const deleteCard = useCallback((id: string) => {
+    setData((d) => ({ ...d, cards: d.cards.filter((c) => c.id !== id) }));
+  }, []);
+
+  const rateCard = useCallback((id: string, rating: Rating) => {
+    const today = todayKey();
+    setData((d) => ({
+      ...d,
+      studyDays: d.studyDays.includes(today) ? d.studyDays : [...d.studyDays, today].slice(-400),
+      cards: d.cards.map((c) => (c.id === id ? { ...c, srs: schedule(c.srs, rating) } : c)),
+    }));
+  }, []);
+
+  const resetProgress = useCallback((id: string) => mutateCard(id, (c) => ({ ...c, srs: newSrs() })), [mutateCard]);
+
+  const addSentence = useCallback(
+    (id: string, text: string) =>
+      mutateCard(id, (c) => ({
+        ...c,
+        sentences: [{ id: uid(), text: text.trim(), createdAt: Date.now() }, ...c.sentences],
+      })),
+    [mutateCard],
+  );
+
+  const deleteSentence = useCallback(
+    (cardId: string, sentenceId: string) =>
+      mutateCard(cardId, (c) => ({ ...c, sentences: c.sentences.filter((s) => s.id !== sentenceId) })),
+    [mutateCard],
+  );
+
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
+  }, []);
+
+  const importData = useCallback((raw: unknown, mode: "replace" | "merge") => {
+    const incoming = sanitize(raw);
+    if (mode === "replace") {
+      setData(incoming);
+      return incoming.cards.length;
+    }
+    const current = dataRef.current;
+    const ids = new Set(current.cards.map((c) => c.id));
+    const words = new Set(current.cards.map((c) => c.en.toLowerCase()));
+    const fresh = incoming.cards.filter((c) => !ids.has(c.id) && !words.has(c.en.toLowerCase()));
+    setData((d) => ({ ...d, cards: [...fresh, ...d.cards] }));
+    return fresh.length;
+  }, []);
+
+  const clearAll = useCallback(() => setData((d) => ({ ...d, cards: [], studyDays: [] })), []);
+
+  const restoreSample = useCallback(() => {
+    setData((d) => {
+      const words = new Set(d.cards.map((c) => c.en.toLowerCase()));
+      const now = Date.now();
+      const fresh = SEED_CARDS.filter((c) => !words.has(c.en.toLowerCase())).map((c, i) => makeCard(c, now + i));
+      return { ...d, cards: [...d.cards, ...fresh] };
+    });
+  }, []);
+
+  const value = useMemo<Store>(
+    () => ({
+      ready,
+      data,
+      cards: data.cards,
+      settings: data.settings,
+      addCard,
+      updateCard,
+      deleteCard,
+      rateCard,
+      resetProgress,
+      addSentence,
+      deleteSentence,
+      updateSettings,
+      importData,
+      clearAll,
+      restoreSample,
+    }),
+    [ready, data, addCard, updateCard, deleteCard, rateCard, resetProgress, addSentence, deleteSentence, updateSettings, importData, clearAll, restoreSample],
+  );
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}
+
+export function useStore(): Store {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error("useStore precisa estar dentro de <StoreProvider>");
+  return ctx;
+}

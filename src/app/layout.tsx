@@ -1,0 +1,33 @@
+import type { Metadata, Viewport } from "next";
+import { Montserrat } from "next/font/google";
+import "./globals.css";
+import { StoreProvider } from "@/lib/store";
+import { Nav } from "@/components/Nav";
+
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  variable: "--font-montserrat",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "Flash English — flashcards e treino de inglês",
+  description: "Flashcards com repetição espaçada, treino de frases e gramática com o seu próprio vocabulário.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#F8FAFC",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="pt-BR" className={montserrat.variable}>
+      <body className="min-h-screen bg-page font-sans antialiased">
+        <StoreProvider>
+          <Nav />
+          <main className="mx-auto w-full max-w-5xl px-4 pb-28 pt-6 sm:px-6 sm:pb-16 sm:pt-10">{children}</main>
+        </StoreProvider>
+      </body>
+    </html>
+  );
+}
