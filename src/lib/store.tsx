@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { AppData, Card, CardInput, Rating, Settings } from "./types";
+import type { AppData, Card, CardInput, GrammarProgress, Rating, Settings } from "./types";
 import { loadData, saveData } from "./storage";
 import { newSrs, schedule } from "./srs";
 import { SEED_CARDS } from "./seed";
@@ -31,6 +31,7 @@ function initialData(): AppData {
     cards: SEED_CARDS.map((c, i) => makeCard(c, now + i)),
     settings: DEFAULT_SETTINGS,
     studyDays: [],
+    grammar: {},
   };
 }
 
@@ -55,6 +56,7 @@ function sanitize(raw: unknown): AppData {
     cards,
     settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) },
     studyDays: Array.isArray(d.studyDays) ? d.studyDays : [],
+    grammar: d.grammar && typeof d.grammar === "object" ? d.grammar : {},
   };
 }
 
@@ -64,6 +66,7 @@ interface Store {
   cards: Card[];
   settings: Settings;
   addCard: (input: CardInput) => Card;
+  addCards: (inputs: CardInput[]) => number;
   updateCard: (id: string, input: CardInput) => void;
   deleteCard: (id: string) => void;
   rateCard: (id: string, rating: Rating) => void;
@@ -71,6 +74,7 @@ interface Store {
   addSentence: (id: string, text: string) => void;
   deleteSentence: (cardId: string, sentenceId: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  saveGrammar: (slug: string, patch: { lessons?: number; score?: number }) => void;
   importData: (raw: unknown, mode: "replace" | "merge") => number;
   clearAll: () => void;
   restoreSample: () => void;
@@ -79,7 +83,7 @@ interface Store {
 const StoreContext = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<AppData>(() => ({ version: 1, cards: [], settings: DEFAULT_SETTINGS, studyDays: [] }));
+  const [data, setData] = useState<AppData>(() => ({ version: 1, cards: [], settings: DEFAULT_SETTINGS, studyDays: [], grammar: {} }));
   const [ready, setReady] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataRef = useRef(data);
@@ -117,6 +121,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const card = makeCard(input);
     setData((d) => ({ ...d, cards: [card, ...d.cards] }));
     return card;
+  }, []);
+
+  const addCards = useCallback((inputs: CardInput[]) => {
+    const now = Date.now();
+    const fresh = inputs.map((input, i) => makeCard(input, now + i));
+    setData((d) => ({ ...d, cards: [...fresh.reverse(), ...d.cards] }));
+    return fresh.length;
   }, []);
 
   const updateCard = useCallback(
@@ -167,6 +178,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
   }, []);
 
+  const saveGrammar = useCallback((slug: string, patch: { lessons?: number; score?: number }) => {
+    setData((d) => {
+      const cur: GrammarProgress = d.grammar[slug] ?? { lessons: 0, best: 0, rounds: 0, at: 0 };
+      const next: GrammarProgress = {
+        lessons: Math.max(cur.lessons, patch.lessons ?? 0),
+        best: patch.score !== undefined ? Math.max(cur.best, patch.score) : cur.best,
+        rounds: cur.rounds + (patch.score !== undefined ? 1 : 0),
+        at: Date.now(),
+      };
+      if (next.lessons === cur.lessons && next.best === cur.best && next.rounds === cur.rounds) return d;
+      return { ...d, grammar: { ...d.grammar, [slug]: next } };
+    });
+  }, []);
+
   const importData = useCallback((raw: unknown, mode: "replace" | "merge") => {
     const incoming = sanitize(raw);
     if (mode === "replace") {
@@ -199,6 +224,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       cards: data.cards,
       settings: data.settings,
       addCard,
+      addCards,
       updateCard,
       deleteCard,
       rateCard,
@@ -206,11 +232,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addSentence,
       deleteSentence,
       updateSettings,
+      saveGrammar,
       importData,
       clearAll,
       restoreSample,
     }),
-    [ready, data, addCard, updateCard, deleteCard, rateCard, resetProgress, addSentence, deleteSentence, updateSettings, importData, clearAll, restoreSample],
+    [ready, data, addCard, addCards, updateCard, deleteCard, rateCard, resetProgress, addSentence, deleteSentence, updateSettings, saveGrammar, importData, clearAll, restoreSample],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

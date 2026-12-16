@@ -32,6 +32,26 @@ const COMMON_MISTAKES: { re: RegExp; tip: string }[] = [
   { re: /\ba\s+(?!one\b|once\b|eu)[aeio]\w+/i, tip: 'Antes de som de vogal normalmente se usa "an" (an apple, an idea).' },
 ];
 
+/** Pega a palavra usada com a classe gramatical errada (ex.: "very figure out", "is improve"). */
+function wordClassTip(sentence: string, card: Card): string | null {
+  const tags = card.tags.join(" ").toLowerCase();
+  const phrase = card.en.trim().toLowerCase().split(/\s+/).map(escapeRegExp).join("\\s+");
+  if (/verb|verbo|phrasal/.test(tags)) {
+    const re = new RegExp(`\\b(very|so|too|quite|really|am|is|are|was|were|be|been|being|a|an|the)\\s+${phrase}\\b(?!-)`, "i");
+    const m = sentence.match(re);
+    if (m) {
+      const f = conjugate(card.en);
+      const ex = f ? ` Ex.: "He ${f.past} ..." ou "He can ${f.base} ...".` : "";
+      return `"${card.en}" é verbo (uma ação), então não combina com "${m[1]}" logo antes.${ex}`;
+    }
+  }
+  if (/substantiv|noun/.test(tags)) {
+    const m = sentence.match(new RegExp(`\\b(very|so|too|quite)\\s+${phrase}\\b`, "i"));
+    if (m) return `"${card.en}" é substantivo; "${m[1]}" acompanha adjetivo, não substantivo.`;
+  }
+  return null;
+}
+
 export function checkSentence(sentence: string, card: Card): Feedback[] {
   const s = sentence.trim();
   const out: Feedback[] = [];
@@ -54,6 +74,9 @@ export function checkSentence(sentence: string, card: Card): Feedback[] {
   if (!/^[A-Z"'(]/.test(s)) out.push({ ok: false, text: "Comece a frase com letra maiúscula." });
   if (!/[.!?"')]$/.test(s)) out.push({ ok: false, text: "Termine com pontuação (. ! ?)." });
   if (/\bi\b/.test(s)) out.push({ ok: false, text: 'O pronome "I" é sempre maiúsculo.' });
+
+  const classTip = wordClassTip(s, card);
+  if (classTip) out.push({ ok: false, text: classTip });
 
   for (const m of COMMON_MISTAKES) {
     if (m.re.test(s)) out.push({ ok: false, text: m.tip });

@@ -10,6 +10,8 @@ Next.js 15 (App Router) · TypeScript · Tailwind CSS · Montserrat · Web Speec
 
 **Cards (sem limite)**
 - Palavra/expressão em inglês, tradução, 2+ frases de exemplo com tradução, imagem (upload ou URL) e categorias.
+- **Adicionar em lista:** cole várias palavras de uma vez (uma por linha, colunas separadas por `|` ou coladas de uma planilha), com prévia antes de importar e aviso de repetidas:
+  `inglês | português | exemplo | tradução | exemplo | tradução | categorias | url da imagem`
 - Busca, filtro por categoria, editar, excluir e zerar progresso.
 - Áudio em todas as palavras e frases (velocidade normal e lenta, sotaque americano ou britânico).
 
@@ -29,9 +31,12 @@ Next.js 15 (App Router) · TypeScript · Tailwind CSS · Montserrat · Web Speec
 - Histórico de frases salvo em cada card.
 
 **Gramática**
-- Tópicos: Tempos Verbais, Preposições, Phrasal Verbs, Conditionals, Modal Verbs, Comparativos.
-- Explicação direta com tabelas e exemplos com áudio.
-- Exercícios de lacuna, múltipla escolha e ordenação. Parte deles é gerada a partir dos seus cards: seus verbos conjugados em cada tempo, suas frases de exemplo virando lacunas/ordenação, seus adjetivos no comparativo etc. (marcados como "seu vocabulário").
+- 15 tópicos em 3 níveis. Básico: Verb to be, Present Simple, Present Continuous, Artigos, Preposições, Past Simple. Intermediário: Futuro, Present Perfect, Modals, Comparativos, Contáveis/incontáveis, Phrasal Verbs. Avançado: Conditionals, Voz passiva, Gerúndio × Infinitivo.
+- Cada tópico tem 3 abas:
+  - **Aprender:** aulas curtas em passos, com a regra, a fórmula, palavras-sinal, tabela, exemplos com áudio, erros comuns (errado × certo) e um teste rápido no fim.
+  - **Praticar:** rodada de 10 exercícios (lacuna, múltipla escolha, montar frase e ache o erro). Os que você erra voltam no fim da rodada, e o resultado mostra o que revisar. Parte dos exercícios usa os seus cards (seus verbos conjugados, suas frases de exemplo, seus adjetivos), marcados como "seu vocabulário".
+  - **Resumo:** todas as regras numa página, para revisar rápido.
+- Progresso salvo por tópico: aulas vistas e melhor resultado. O tópico conta como concluído com todas as aulas vistas e 80%+ na prática.
 
 **Dados e backup**
 - Tudo fica salvo no navegador (IndexedDB, com fallback para localStorage). Imagens enviadas são redimensionadas para no máx. 800px.
@@ -107,9 +112,11 @@ src/
 │       ├── page.tsx            # lista de tópicos
 │       └── [slug]/page.tsx     # explicação + exercícios
 ├── components/
+│   ├── BulkImport.tsx
 │   ├── CardForm.tsx
 │   ├── ExercisePanel.tsx
 │   ├── Flashcard.tsx
+│   ├── grammar/                # aula (LessonView) e página do tópico (TopicView)
 │   ├── Nav.tsx
 │   └── ui.tsx                  # botões de áudio, header, segmented etc.
 └── lib/
@@ -117,7 +124,8 @@ src/
     ├── storage.ts              # IndexedDB, backup JSON, redimensionar imagem
     ├── srs.ts                  # algoritmo de repetição espaçada
     ├── tts.ts                  # Web Speech API
-    ├── grammar.ts              # conteúdo dos tópicos e exercícios base
+    ├── grammar.ts              # conteúdo dos tópicos: aulas e exercícios base
+    ├── bulk.ts                 # leitura da importação em lista
     ├── exercises.ts            # exercícios gerados com o seu vocabulário
     ├── conjugate.ts            # conjugador (regulares + irregulares comuns)
     ├── sentenceCheck.ts        # verificação e dicas de frases

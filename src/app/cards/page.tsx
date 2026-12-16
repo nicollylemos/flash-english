@@ -2,10 +2,11 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ListPlus, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { cardStatus, formatDays, STATUS_LABEL, type CardStatus } from "@/lib/srs";
 import { CardForm } from "@/components/CardForm";
+import { BulkImport } from "@/components/BulkImport";
 import { EmptyState, Loading, PageHeader, SpeakButtons } from "@/components/ui";
 import { cn, normalize } from "@/lib/utils";
 import type { Card } from "@/lib/types";
@@ -24,16 +25,21 @@ function nextReview(card: Card): string {
 }
 
 function CardsInner() {
-  const { ready, cards, addCard, updateCard, deleteCard, resetProgress, restoreSample } = useStore();
+  const { ready, cards, addCard, addCards, updateCard, deleteCard, resetProgress, restoreSample } = useStore();
   const params = useSearchParams();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [editing, setEditing] = useState<Card | "new" | null>(null);
+  const [bulk, setBulk] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (params.get("novo") === "1") {
       setEditing("new");
+      router.replace("/cards");
+    } else if (params.get("lista") === "1") {
+      setBulk(true);
       router.replace("/cards");
     }
   }, [params, router]);
@@ -55,11 +61,23 @@ function CardsInner() {
         title="Meus cards"
         subtitle={`${cards.length} palavra(s) e expressão(ões) cadastradas. Sem limite.`}
         action={
-          <button className="btn-primary" onClick={() => setEditing("new")}>
-            <Plus size={16} /> Novo card
-          </button>
+          <div className="flex gap-2">
+            <button className="btn-ghost" onClick={() => setBulk(true)}>
+              <ListPlus size={16} /> Em lista
+            </button>
+            <button className="btn-primary" onClick={() => setEditing("new")}>
+              <Plus size={16} /> Novo card
+            </button>
+          </div>
         }
       />
+
+      {notice && (
+        <div className="mb-6 flex items-center justify-between rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          {notice}
+          <button onClick={() => setNotice(null)} aria-label="Fechar aviso" className="text-emerald-700">✕</button>
+        </div>
+      )}
 
       {cards.length > 0 && (
         <div className="mb-6 space-y-3">
@@ -143,6 +161,18 @@ function CardsInner() {
             );
           })}
         </ul>
+      )}
+
+      {bulk && (
+        <BulkImport
+          existing={cards.map((c) => c.en)}
+          onClose={() => setBulk(false)}
+          onImport={(inputs) => {
+            const n = addCards(inputs);
+            setBulk(false);
+            setNotice(`${n} card(s) adicionado(s).`);
+          }}
+        />
       )}
 
       {editing && (

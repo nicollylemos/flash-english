@@ -5,20 +5,23 @@ import { escapeRegExp, shuffle } from "./utils";
 
 /** Grupos de opções parecidas, para as alternativas fazerem sentido entre si. */
 const GROUPS: Record<string, string[][]> = {
-  "tempos-verbais": [
-    ["is", "are", "am", "was", "were"],
-    ["have", "has", "had"],
-    ["do", "does", "did"],
-    ["will", "would", "was", "is"],
-  ],
+  "verb-to-be": [["am", "is", "are", "was", "were"]],
+  "present-simple": [["do", "does", "did"], ["don't", "doesn't", "didn't"]],
+  "present-continuous": [["am", "is", "are"]],
+  "past-simple": [["did", "do", "does"], ["was", "were"]],
+  "present-perfect": [["since", "for"], ["already", "yet", "ever", "never"], ["have", "has", "had"]],
+  futuro: [["will", "would", "won't"]],
+  artigos: [["a", "an", "the"]],
   preposicoes: [
     ["in", "on", "at"],
     ["for", "with", "about", "from"],
-    ["since", "for", "during", "by"],
+    ["since", "for", "during"],
   ],
-  conditionals: [["will", "would", "would have"], ["if", "unless", "when"]],
+  contaveis: [["much", "many"], ["some", "any"], ["few", "little"]],
+  conditionals: [["will", "would"], ["if", "unless", "when"]],
   modals: [["can", "could", "should", "must", "might", "would"]],
   comparativos: [["more", "most", "less"], ["than", "as", "that"], ["better", "best", "worse", "worst"]],
+  "passive-voice": [["was", "were", "is", "are"]],
 };
 
 const PARTICLES = ["up", "out", "off", "on", "in", "down", "away", "back", "over", "around", "through", "into", "after", "forward"];
@@ -48,7 +51,7 @@ function targetChoices(topic: Topic, cards: Card[]): Exercise[] {
   for (const card of cards) {
     for (const ex of card.examples) {
       for (const group of groups) {
-        const re = new RegExp(`\\b(${group.map(escapeRegExp).join("|")})\\b`, "i");
+        const re = new RegExp(`\\b(${group.map(escapeRegExp).join("|")})\\b(?!['’-])`, "i");
         const m = ex.en.match(re);
         if (!m || m.index === undefined) continue;
         const answer = m[1].toLowerCase();
@@ -70,39 +73,65 @@ function targetChoices(topic: Topic, cards: Card[]): Exercise[] {
   return out;
 }
 
-/** Exercícios de conjugação usando os verbos do baralho. */
-function tenseGaps(cards: Card[]): Exercise[] {
+/** Alternativas de grafia do -ing (a certa + erros típicos). */
+function ingOptions(base: string, right: string): string[] {
+  const [head, ...rest] = base.split(" ");
+  const tail = rest.length ? " " + rest.join(" ") : "";
+  const wrong = [`${head}ing${tail}`, `${head}${head.slice(-1)}ing${tail}`, `${head.replace(/e$/, "")}ing${tail}`];
+  return shuffle(Array.from(new Set([right, ...wrong])).slice(0, 3));
+}
+
+type Gen = (f: NonNullable<ReturnType<typeof conjugate>>, card: Card) => Exercise[];
+
+/** Modelos de exercício por tópico, preenchidos com os verbos do baralho. */
+const VERB_TEMPLATES: Record<string, Gen> = {
+  "present-simple": (f) => [
+    { kind: "gap", prompt: `Every week, she ___ (${f.base}).`, answers: [f.third], explain: `3ª pessoa: ${f.third}.`, personal: true },
+    {
+      kind: "spot",
+      words: ["My", "brother", ...f.base.split(" "), "every", "day."],
+      wrong: 2,
+      fix: f.third.split(" ")[0],
+      explain: `He/she/it → ${f.third}.`,
+      personal: true,
+    },
+    { kind: "choice", prompt: `Does he ___ on weekends?`, options: shuffle([f.base, f.third, f.ing]), answer: f.base, explain: `Depois de does: forma base (${f.base}).`, personal: true },
+  ],
+  "present-continuous": (f) => [
+    { kind: "gap", prompt: `Look! They ___ (${f.base}) right now.`, answers: [`are ${f.ing}`, `'re ${f.ing}`], explain: `are + ${f.ing}.`, personal: true },
+    { kind: "choice", prompt: `${f.base} + ing =`, options: ingOptions(f.base, f.ing), answer: f.ing, explain: `Grafia correta: ${f.ing}.`, personal: true },
+  ],
+  "past-simple": (f) => [
+    { kind: "gap", prompt: `Yesterday, we ___ (${f.base}) together.`, answers: [f.past], explain: `Passado: ${f.past}.`, personal: true },
+    { kind: "choice", prompt: `Did you ___ last weekend?`, options: shuffle([f.base, f.past, f.ing]), answer: f.base, explain: `Depois de did: forma base (${f.base}).`, personal: true },
+  ],
+  "present-perfect": (f) => [
+    { kind: "gap", prompt: `I have never ___ (${f.base}) like that before.`, answers: [f.participle], explain: `have + particípio (${f.participle}).`, personal: true },
+  ],
+  futuro: (f) => [
+    { kind: "gap", prompt: `Next month, she ___ (going to / ${f.base}).`, answers: [`is going to ${f.base}`, `'s going to ${f.base}`], explain: `is going to + ${f.base}.`, personal: true },
+    { kind: "choice", prompt: `I think I ___ tomorrow.`, options: shuffle([`will ${f.base}`, `will to ${f.base}`, `will ${f.third}`]), answer: `will ${f.base}`, explain: "will + verbo base.", personal: true },
+  ],
+  "passive-voice": (f) => [
+    { kind: "gap", prompt: `It was ___ (${f.base}) by the team last week.`, answers: [f.participle], explain: `was + particípio (${f.participle}).`, personal: true },
+  ],
+  "gerund-infinitive": (f) => [
+    { kind: "gap", prompt: `I really enjoy ___ (${f.base}).`, answers: [f.ing], explain: `enjoy + -ing: ${f.ing}.`, personal: true },
+    { kind: "gap", prompt: `We decided ___ (${f.base}) this year.`, answers: [`to ${f.base}`], explain: `decide + to: to ${f.base}.`, personal: true },
+  ],
+  conditionals: (f) => [
+    { kind: "gap", prompt: `If she ___ (${f.base}) every day, she will see results.`, answers: [f.third], explain: `First: if + presente (${f.third}).`, personal: true },
+    { kind: "gap", prompt: `If I ___ (${f.base}) more often, things would be different.`, answers: [f.past], explain: `Second: if + passado (${f.past}).`, personal: true },
+  ],
+};
+
+function verbExercises(slug: string, cards: Card[]): Exercise[] {
+  const gen = VERB_TEMPLATES[slug];
+  if (!gen) return [];
   const out: Exercise[] = [];
   for (const card of cards.filter(isVerbCard)) {
     const f = conjugate(card.en);
-    if (!f) continue;
-    const templates: Exercise[] = [
-      { kind: "gap", prompt: `Every week, she ___ (${f.base}).`, answers: [f.third], explain: `Present simple, 3ª pessoa: ${f.third}.`, personal: true },
-      { kind: "gap", prompt: `Yesterday, we ___ (${f.base}) together.`, answers: [f.past], explain: `Past simple: ${f.past}.`, personal: true },
-      {
-        kind: "gap",
-        prompt: `Look! They ___ (${f.base}) right now.`,
-        answers: [`are ${f.ing}`, `'re ${f.ing}`],
-        explain: `Present continuous: are + ${f.ing}.`,
-        personal: true,
-      },
-      {
-        kind: "gap",
-        prompt: `I have never ___ (${f.base}) like that before.`,
-        answers: [f.participle],
-        explain: `Present perfect: have + particípio (${f.participle}).`,
-        personal: true,
-      },
-      {
-        kind: "choice",
-        prompt: `Did you ___ last weekend?`,
-        options: shuffle([f.base, f.past, f.ing]),
-        answer: f.base,
-        explain: `Depois de "did" o verbo volta para a forma base: ${f.base}.`,
-        personal: true,
-      },
-    ];
-    out.push(...shuffle(templates).slice(0, 2));
+    if (f) out.push(...shuffle(gen(f, card)).slice(0, 2));
   }
   return out;
 }
@@ -131,41 +160,6 @@ function phrasalChoices(cards: Card[]): Exercise[] {
       });
       break;
     }
-  }
-  return out;
-}
-
-function conditionalGaps(cards: Card[]): Exercise[] {
-  const out: Exercise[] = [];
-  for (const card of cards.filter(isVerbCard)) {
-    const f = conjugate(card.en);
-    if (!f) continue;
-    out.push(
-      shuffle<Exercise>([
-        {
-          kind: "gap",
-          prompt: `If she ___ (${f.base}) every day, she will get great results.`,
-          answers: [f.third],
-          explain: `First conditional: if + present simple (${f.third}).`,
-          personal: true,
-        },
-        {
-          kind: "gap",
-          prompt: `If I ___ (${f.base}) more often, things would be different.`,
-          answers: [f.past],
-          explain: `Second conditional: if + past simple (${f.past}).`,
-          personal: true,
-        },
-        {
-          kind: "choice",
-          prompt: `If we had more time, we ___ ${f.base}.`,
-          options: shuffle(["would", "will", "would have"]),
-          answer: "would",
-          explain: "Second conditional: would + verbo base.",
-          personal: true,
-        },
-      ])[0],
-    );
   }
   return out;
 }
@@ -239,31 +233,15 @@ function orderFromSentences(topic: Topic, cards: Card[]): Exercise[] {
 }
 
 export function personalExercises(topic: Topic, cards: Card[]): Exercise[] {
-  const list: Exercise[] = [...orderFromSentences(topic, cards)];
-  switch (topic.slug) {
-    case "tempos-verbais":
-      list.push(...tenseGaps(cards), ...targetChoices(topic, cards));
-      break;
-    case "phrasal-verbs":
-      list.push(...phrasalChoices(cards));
-      break;
-    case "conditionals":
-      list.push(...conditionalGaps(cards), ...targetChoices(topic, cards));
-      break;
-    case "modals":
-      list.push(...modalChoices(cards), ...targetChoices(topic, cards));
-      break;
-    case "comparativos":
-      list.push(...comparativeGaps(cards), ...targetChoices(topic, cards));
-      break;
-    default:
-      list.push(...targetChoices(topic, cards));
-  }
+  const list: Exercise[] = [...orderFromSentences(topic, cards), ...verbExercises(topic.slug, cards), ...targetChoices(topic, cards)];
+  if (topic.slug === "phrasal-verbs") list.push(...phrasalChoices(cards));
+  if (topic.slug === "modals") list.push(...modalChoices(cards));
+  if (topic.slug === "comparativos") list.push(...comparativeGaps(cards));
   return list;
 }
 
 /** Monta uma rodada: até 5 exercícios com seu vocabulário + exercícios base. */
-export function buildRound(topic: Topic, cards: Card[], size = 8): Exercise[] {
+export function buildRound(topic: Topic, cards: Card[], size = 10): Exercise[] {
   const personal = shuffle(personalExercises(topic, cards)).slice(0, 5);
   const core = shuffle(topic.core).slice(0, Math.max(3, size - personal.length));
   return shuffle([...personal, ...core]).slice(0, size);

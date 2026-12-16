@@ -46,12 +46,22 @@ export interface Settings {
   newPerSession: number;
 }
 
+export interface GrammarProgress {
+  /** quantas aulas da aba Aprender já foram vistas */
+  lessons: number;
+  /** melhor acerto (0–1) numa rodada de prática */
+  best: number;
+  rounds: number;
+  at: number;
+}
+
 export interface AppData {
   version: 1;
   cards: Card[];
   settings: Settings;
   /** dias (YYYY-MM-DD) com pelo menos uma revisão */
   studyDays: string[];
+  grammar: Record<string, GrammarProgress>;
 }
 
 export type CardInput = Pick<Card, "en" | "pt" | "examples" | "image" | "tags">;
