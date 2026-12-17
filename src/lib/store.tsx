@@ -7,7 +7,7 @@ import { newSrs, schedule } from "./srs";
 import { SEED_CARDS } from "./seed";
 import { todayKey, uid } from "./utils";
 
-const DEFAULT_SETTINGS: Settings = { direction: "en-pt", accent: "en-US", newPerSession: 15 };
+const DEFAULT_SETTINGS: Settings = { direction: "en-pt", accent: "en-US", newPerSession: 15, studyTags: [] };
 
 function makeCard(input: CardInput, now = Date.now()): Card {
   return {
@@ -71,7 +71,7 @@ interface Store {
   deleteCard: (id: string) => void;
   rateCard: (id: string, rating: Rating) => void;
   resetProgress: (id: string) => void;
-  addSentence: (id: string, text: string, status?: UserSentence["status"]) => void;
+  addSentence: (id: string, text: string, status?: UserSentence["status"], structure?: string) => void;
   setSentenceStatus: (cardId: string, sentenceId: string, status: UserSentence["status"]) => void;
   deleteSentence: (cardId: string, sentenceId: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -161,10 +161,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const resetProgress = useCallback((id: string) => mutateCard(id, (c) => ({ ...c, srs: newSrs() })), [mutateCard]);
 
   const addSentence = useCallback(
-    (id: string, text: string, status?: UserSentence["status"]) =>
+    (id: string, text: string, status?: UserSentence["status"], structure?: string) =>
       mutateCard(id, (c) => ({
         ...c,
-        sentences: [{ id: uid(), text: text.trim(), createdAt: Date.now(), status }, ...c.sentences],
+        sentences: [{ id: uid(), text: text.trim(), createdAt: Date.now(), status, structure }, ...c.sentences],
       })),
     [mutateCard],
   );

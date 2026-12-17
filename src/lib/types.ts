@@ -15,6 +15,8 @@ export interface UserSentence {
   createdAt: number;
   /** resultado da verificação ao salvar: ok, unsure (revisar) ou error */
   status?: "ok" | "unsure" | "error";
+  /** estrutura treinada (id de STRUCTURES), quando a frase veio do treino por estrutura */
+  structure?: string;
 }
 
 export interface SrsState {
@@ -46,6 +48,8 @@ export interface Settings {
   direction: Direction;
   accent: Accent;
   newPerSession: number;
+  /** categorias escolhidas para estudar; vazio = todas */
+  studyTags: string[];
 }
 
 export interface GrammarProgress {

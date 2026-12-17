@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, ListChecks, ScrollText } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, ListChecks, PenLine, ScrollText } from "lucide-react";
 import { getTopic, TOPICS } from "@/lib/grammar";
+import { getStructure } from "@/lib/structures";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Formula, GrammarTable, LessonView } from "./LessonView";
@@ -139,6 +140,24 @@ export function TopicView({ slug }: { slug: string }) {
           </section>
         )}
       </div>
+
+      {getStructure(slug) && (
+        <Link
+          href={`/escrever?estrutura=${slug}`}
+          className="surface mt-6 flex items-center justify-between gap-4 px-5 py-4 text-sm transition hover:-translate-y-0.5"
+        >
+          <span className="flex items-center gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-ink">
+              <PenLine size={16} />
+            </span>
+            <span>
+              <span className="block font-semibold">Escrever frases com {topic.title}</span>
+              <span className="block text-muted">Use a estrutura com as palavras dos seus cards.</span>
+            </span>
+          </span>
+          <ArrowRight size={16} className="shrink-0 text-muted" />
+        </Link>
+      )}
 
       {nextTopic && (
         <Link href={`/gramatica/${nextTopic.slug}`} className="mt-6 flex items-center justify-between rounded-2xl border border-dashed border-line px-5 py-4 text-sm transition hover:border-slate-400">

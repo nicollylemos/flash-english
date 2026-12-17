@@ -2,6 +2,14 @@ import type { Card } from "./types";
 import { escapeRegExp } from "./utils";
 import { conjugate } from "./conjugate";
 
+function hasCardWord(sentence: string, word: string): boolean {
+  if (wordForms(word).test(sentence)) return true;
+  const f = conjugate(word);
+  if (!f) return false;
+  const s = sentence.toLowerCase();
+  return [f.past, f.participle, f.third, f.ing].some((form) => new RegExp(`\\b${escapeRegExp(form)}\\b`, "i").test(s));
+}
+
 export type Feedback = {
   ok: boolean;
   text: string;
@@ -75,7 +83,7 @@ export function checkSentence(sentence: string, card: Card): Feedback[] {
   if (!s) return out;
 
   const words = s.split(/\s+/).filter(Boolean);
-  const hasWord = wordForms(card.en).test(s);
+  const hasWord = hasCardWord(s, card.en);
   out.push(
     hasWord
       ? { ok: true, text: `Você usou "${card.en}".` }

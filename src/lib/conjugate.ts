@@ -25,6 +25,15 @@ const IRREGULAR: Record<string, [string, string]> = {
   wear: ["wore", "worn"], win: ["won", "won"], write: ["wrote", "written"], set_up: ["set", "set"],
 };
 
+/** particípios e passados irregulares (para reconhecer voz passiva, perfect e past simple) */
+export const IRREGULAR_PARTICIPLES = new Set(Object.values(IRREGULAR).map(([, p]) => p));
+export const IRREGULAR_PASTS = new Set(Object.values(IRREGULAR).map(([p]) => p));
+
+export function isParticiple(word: string): boolean {
+  const w = word.toLowerCase();
+  return IRREGULAR_PARTICIPLES.has(w) || (w.length > 3 && /[^e]ed$|[^aeiou]ed$|ied$/.test(w));
+}
+
 const DOUBLE = new Set(["stop", "plan", "prefer", "admit", "refer", "occur", "commit", "control", "drop", "shop", "chat", "jog", "hug", "beg", "rob", "ban", "skip", "step", "regret", "permit", "omit", "submit", "upset"]);
 
 const VOWEL = /[aeiou]/;

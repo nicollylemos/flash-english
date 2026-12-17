@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, Check, RotateCcw, X } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronDown, RotateCcw, X } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { buildQueue, previewLabel, RELEARN_GAP } from "@/lib/srs";
-import { shuffle } from "@/lib/utils";
+import { buildQueue, isDue, previewLabel, RELEARN_GAP } from "@/lib/srs";
+import { cn, shuffle } from "@/lib/utils";
 import { Flashcard } from "@/components/Flashcard";
 import { EmptyState, Loading, PageHeader, Segmented } from "@/components/ui";
-import type { Direction, Rating } from "@/lib/types";
+import type { Card, Direction, Rating } from "@/lib/types";
 
 type Session = { queue: string[]; total: number; done: number; tally: Record<Rating, number> };
 
@@ -22,14 +22,27 @@ export default function StudyPage() {
 
   useEffect(() => setDirection(settings.direction), [settings.direction]);
 
+  // categorias escolhidas (vazio = todas)
+  const studyTags = settings.studyTags ?? [];
+  const tagKey = studyTags.join("|");
+  const pool = useMemo(
+    () => (studyTags.length ? cards.filter((c) => c.tags.some((t) => studyTags.includes(t))) : cards),
+    [cards, tagKey], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   const start = useCallback(
     (mode: "due" | "all") => {
-      const queue = mode === "due" ? buildQueue(cards, settings.newPerSession) : shuffle(cards.map((c) => c.id)).slice(0, 30);
+      const queue = mode === "due" ? buildQueue(pool, settings.newPerSession) : shuffle(pool.map((c) => c.id)).slice(0, 30);
       setSession({ queue, total: queue.length, done: 0, tally: { ...EMPTY_TALLY } });
       setFlipped(false);
     },
-    [cards, settings.newPerSession],
+    [pool, settings.newPerSession],
   );
+
+  // trocou as categorias: recomeça a sessão com o novo filtro
+  useEffect(() => {
+    setSession(null);
+  }, [tagKey]);
 
   // inicia automaticamente com os cards do dia
   useEffect(() => {
@@ -74,6 +87,10 @@ export default function StudyPage() {
 
   if (!ready || !session) return <Loading />;
 
+  const categoryFilter = (
+    <CategoryFilter cards={cards} selected={studyTags} onChange={(tags) => updateSettings({ studyTags: tags })} />
+  );
+
   const directionToggle = (
     <Segmented<Direction>
       value={direction}
@@ -102,9 +119,17 @@ export default function StudyPage() {
     const studied = session.done > 0;
     return (
       <div>
-        <PageHeader title="Estudar" action={directionToggle} />
+        <PageHeader
+          title="Estudar"
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              {categoryFilter}
+              {directionToggle}
+            </div>
+          }
+        />
         <EmptyState
-          title={studied ? "Sessão concluída" : "Nada para revisar agora"}
+          title={studied ? "Sessão concluída" : studyTags.length ? "Nada para revisar nessas categorias" : "Nada para revisar agora"}
           text={
             studied
               ? `Você respondeu ${session.done} vez(es): ${session.tally.good} lembro, ${session.tally.hard} revisar, ${session.tally.again} não lembro.`
@@ -132,7 +157,10 @@ export default function StudyPage() {
           <ArrowLeftRight size={16} />
           {session.queue.length} restante(s)
         </div>
-        {directionToggle}
+        <div className="flex flex-wrap items-center gap-2">
+          {categoryFilter}
+          {directionToggle}
+        </div>
       </div>
 
       <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-line">
@@ -188,5 +216,70 @@ function RateBtn({
         {hint} <span className="hidden text-slate-300 sm:inline">· {kbd}</span>
       </span>
     </button>
+  );
+}
+
+/** Escolha de categorias para a sessão (uma, várias ou todas), com quantos cards há para hoje em cada. */
+function CategoryFilter({ cards, selected, onChange }: { cards: Card[]; selected: string[]; onChange: (tags: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const tags = useMemo(() => {
+    const now = Date.now();
+    const map = new Map<string, number>();
+    for (const c of cards) {
+      const pending = isDue(c, now) || c.srs.reviews === 0 ? 1 : 0;
+      for (const t of c.tags) map.set(t, (map.get(t) ?? 0) + pending);
+    }
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
+  }, [cards]);
+
+  const label = selected.length === 0 ? "Todas as categorias" : selected.length === 1 ? selected[0] : `${selected[0]} +${selected.length - 1}`;
+  const toggle = (t: string) => onChange(selected.includes(t) ? selected.filter((x) => x !== t) : [...selected, t]);
+
+  if (tags.length === 0) return null;
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex max-w-[220px] items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-ink"
+        aria-expanded={open}
+      >
+        <span className="truncate">{label}</span>
+        <ChevronDown size={14} className={cn("shrink-0 transition", open && "rotate-180")} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 z-40 mt-2 w-[min(320px,calc(100vw-2rem))] rounded-2xl border border-line bg-white p-3 shadow-card">
+            <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted">Estudar</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                onClick={() => onChange([])}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-semibold transition",
+                  selected.length === 0 ? "border-ink bg-ink text-white" : "border-line bg-white text-muted hover:text-ink",
+                )}
+              >
+                Todas
+              </button>
+              {tags.map(([t, n]) => (
+                <button
+                  key={t}
+                  onClick={() => toggle(t)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-semibold transition",
+                    selected.includes(t) ? "border-ink bg-ink text-white" : "border-line bg-white text-muted hover:text-ink",
+                  )}
+                >
+                  {t}
+                  {n > 0 && <span className="ml-1 opacity-60">{n}</span>}
+                </button>
+              ))}
+            </div>
+            <p className="mt-3 px-1 text-[11px] text-muted">Pode escolher várias. O número é quantos cards dessa categoria estão para hoje.</p>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

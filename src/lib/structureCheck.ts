@@ -8,7 +8,17 @@ import type { Feedback } from "./sentenceCheck";
  */
 
 /** w = forma normalizada (para comparar); x = como foi escrita (para mostrar) */
-type Term = { w: string; x: string; tags: Set<string> };
+export type Term = { w: string; x: string; tags: Set<string> };
+
+/** Classifica cada palavra da frase (verbo, substantivo, advérbio...). */
+export async function tagSentence(sentence: string): Promise<Term[]> {
+  const { default: nlp } = await import("compromise");
+  const json = nlp(sentence).json() as { terms: { normal: string; text: string; tags: string[] }[] }[];
+  return json
+    .flatMap((s) => s.terms)
+    .map((t) => ({ w: t.normal, x: t.text || t.normal, tags: new Set(t.tags) }))
+    .filter((t) => t.w);
+}
 
 const NEEDS_OBJECT = new Set([
   "need", "needs", "needed", "want", "wants", "wanted", "like", "likes", "liked", "love", "loves", "loved",
@@ -31,10 +41,8 @@ const COMMON_ADV = ["much", "well", "very", "really", "so", "too", "quite", "als
 const isAdv = (t?: Term) => !!t && ((has(t, "Adverb") && !has(t, "Particle")) || COMMON_ADV.includes(t.w));
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export async function structureCheck(sentence: string): Promise<Feedback[]> {
-  const { default: nlp } = await import("compromise");
-  const json = nlp(sentence).json() as { terms: { normal: string; text: string; tags: string[] }[] }[];
-  const terms: Term[] = json.flatMap((s) => s.terms).map((t) => ({ w: t.normal, x: t.text || t.normal, tags: new Set(t.tags) })).filter((t) => t.w);
+export async function structureCheck(sentence: string, tagged?: Term[]): Promise<Feedback[]> {
+  const terms = tagged ?? (await tagSentence(sentence));
   const out: Feedback[] = [];
   const unsure = (text: string) => out.push({ ok: false, level: "unsure", text });
   const error = (text: string) => out.push({ ok: false, level: "error", text });
