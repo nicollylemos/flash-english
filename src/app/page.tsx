@@ -8,11 +8,13 @@ import { cardStatus, isDue } from "@/lib/srs";
 import { downloadJson } from "@/lib/storage";
 import { streak } from "@/lib/utils";
 import { Loading, Segmented } from "@/components/ui";
+import { useTheme, type ThemeChoice } from "@/lib/theme";
 import type { Accent } from "@/lib/types";
 
 export default function HomePage() {
   const { ready, cards, data, settings, updateSettings, importData } = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
+  const { choice: theme, setTheme } = useTheme();
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, setPending] = useState<unknown>(null);
 
@@ -99,7 +101,19 @@ export default function HomePage() {
 
       <section className="surface space-y-6 p-6">
         <h2 className="text-base font-bold">Preferências</h2>
-        <div className="grid gap-6 sm:grid-cols-3">
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div>
+            <span className="label">Tema</span>
+            <Segmented<ThemeChoice>
+              value={theme}
+              onChange={setTheme}
+              options={[
+                { value: "system", label: "Sistema" },
+                { value: "light", label: "Claro" },
+                { value: "dark", label: "Escuro" },
+              ]}
+            />
+          </div>
           <div>
             <span className="label">Sotaque do áudio</span>
             <Segmented<Accent>

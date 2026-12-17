@@ -13,6 +13,8 @@ export interface UserSentence {
   id: string;
   text: string;
   createdAt: number;
+  /** resultado da verificação ao salvar: ok, unsure (revisar) ou error */
+  status?: "ok" | "unsure" | "error";
 }
 
 export interface SrsState {

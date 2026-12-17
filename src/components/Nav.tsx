@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Home, Layers, PenLine, Repeat } from "lucide-react";
+import { BookOpen, Home, Layers, Monitor, Moon, PenLine, Repeat, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTheme, type ThemeChoice } from "@/lib/theme";
 
 const LINKS = [
   { href: "/", label: "Início", icon: Home },
@@ -17,6 +18,25 @@ function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
 
+const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
+const THEME_LABEL: Record<ThemeChoice, string> = { system: "Tema do sistema", light: "Tema claro", dark: "Tema escuro" };
+
+function ThemeToggle() {
+  const { choice, setTheme } = useTheme();
+  const Icon = choice === "dark" ? Moon : choice === "light" ? Sun : Monitor;
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(THEME_NEXT[choice])}
+      aria-label={`${THEME_LABEL[choice]} (toque para trocar)`}
+      title={THEME_LABEL[choice]}
+      className="grid h-9 w-9 place-items-center rounded-lg text-muted transition hover:bg-white hover:text-ink"
+    >
+      <Icon size={18} />
+    </button>
+  );
+}
+
 export function Nav() {
   const pathname = usePathname();
   return (
@@ -27,20 +47,23 @@ export function Nav() {
             <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-xs text-white">FE</span>
             <span>Flash English</span>
           </Link>
-          <nav className="hidden items-center gap-1 sm:flex">
-            {LINKS.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  "rounded-lg px-3 py-2 text-sm font-medium transition",
-                  isActive(pathname, href) ? "bg-white text-ink shadow-card" : "text-muted hover:text-ink",
-                )}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
+          <div className="flex items-center gap-1">
+            <nav className="hidden items-center gap-1 sm:flex">
+              {LINKS.map(({ href, label }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className={cn(
+                    "rounded-lg px-3 py-2 text-sm font-medium transition",
+                    isActive(pathname, href) ? "bg-white text-ink shadow-card" : "text-muted hover:text-ink",
+                  )}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 

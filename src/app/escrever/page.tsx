@@ -2,18 +2,24 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { CheckCircle2, ChevronRight, CircleAlert, Lightbulb, Save, Trash2 } from "lucide-react";
+import { CheckCircle2, ChevronRight, CircleHelp, CircleX, Lightbulb, Save, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { cardStatus, STATUS_LABEL, writingPriority } from "@/lib/srs";
-import { checkSentence, structureHints, type Feedback } from "@/lib/sentenceCheck";
+import { checkSentence, statusOf, structureHints, type Feedback, type SentenceStatus } from "@/lib/sentenceCheck";
+import { structureCheck } from "@/lib/structureCheck";
+import { cn } from "@/lib/utils";
+import { languageToolCheck } from "@/lib/languageTool";
 import { EmptyState, Highlight, Loading, PageHeader, SpeakButtons } from "@/components/ui";
 
 export default function WritePage() {
-  const { ready, cards, addSentence, deleteSentence } = useStore();
+  const { ready, cards, addSentence, setSentenceStatus, deleteSentence } = useStore();
   const [skipped, setSkipped] = useState<string[]>([]);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [feedback, setFeedback] = useState<Feedback[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [ltOk, setLtOk] = useState(true);
+  const [checkedText, setCheckedText] = useState<string | null>(null);
   const [showHints, setShowHints] = useState(false);
   const [showPt, setShowPt] = useState(false);
 
@@ -53,14 +59,45 @@ export default function WritePage() {
     setShowPt(false);
   }
 
-  function save() {
-    if (!card || !text.trim()) return;
-    addSentence(card.id, text);
+  async function save() {
+    if (!card || !text.trim() || checking) return;
+    // salva já com o resultado da verificação (verifica antes, se ainda não verificou)
+    const result = checkedText === text && feedback ? feedback : await verify();
+    addSentence(card.id, text, result ? statusOf(result) : undefined);
     setText("");
     setFeedback(null);
+    setCheckedText(null);
+  }
+
+  async function verify(): Promise<Feedback[] | null> {
+    if (!card || !text.trim() || checking) return null;
+    const sentence = text;
+    const local = checkSentence(sentence, card);
+    setFeedback(local);
+    setChecking(true);
+    const [lt, structure] = await Promise.all([languageToolCheck(sentence), structureCheck(sentence).catch(() => [] as Feedback[])]);
+    setChecking(false);
+    setLtOk(lt !== null);
+    // evita repetir um aviso que já apareceu (mesmo texto, ou o mesmo problema com a mesma palavra entre aspas)
+    const firstQuoted = (t: string) => t.match(/"([^"]+)"/)?.[1]?.toLowerCase();
+    const all = [...local];
+    for (const f of [...structure, ...(lt ?? [])]) {
+      const q = firstQuoted(f.text);
+      const dup = all.some((l) => !l.ok && (l.text.toLowerCase() === f.text.toLowerCase() || (q && firstQuoted(l.text) === q && l.level !== "task")));
+      if (!dup) all.push(f);
+    }
+    // sem o corretor online a análise fica incompleta: não dá para afirmar que está certa
+    if (lt === null && statusOf(all) === "ok") {
+      all.push({ ok: false, level: "unsure", text: "O corretor online não respondeu agora, então só parte da verificação foi feita." });
+    }
+    setFeedback(all);
+    setCheckedText(sentence);
+    return all;
   }
 
   const status = cardStatus(card);
+  const verdict: SentenceStatus | null = feedback && !checking ? statusOf(feedback) : null;
+  const toReview = card.sentences.filter((s) => s.status === "unsure" || s.status === "error").length;
 
   return (
     <div>
@@ -114,13 +151,13 @@ export default function WritePage() {
                 setFeedback(null);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) setFeedback(checkSentence(text, card));
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) verify();
               }}
             />
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <button className="btn-ghost" disabled={!text.trim()} onClick={() => setFeedback(checkSentence(text, card))}>
-                <CheckCircle2 size={16} /> Verificar
+              <button className="btn-ghost" disabled={!text.trim() || checking} onClick={verify}>
+                <CheckCircle2 size={16} /> {checking ? "Verificando..." : "Verificar"}
               </button>
               <button className="btn-ghost" onClick={() => setShowHints((v) => !v)}>
                 <Lightbulb size={16} /> Dica de estrutura
@@ -134,17 +171,25 @@ export default function WritePage() {
 
             {feedback && (
               <ul className="mt-5 space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
+                {verdict && <VerdictBanner verdict={verdict} />}
                 {feedback.map((f, i) => (
                   <li key={i} className="flex items-start gap-2">
                     {f.ok ? (
                       <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" />
+                    ) : f.level === "unsure" || f.level === "task" ? (
+                      <CircleHelp size={16} className="mt-0.5 shrink-0 text-amber-600" />
                     ) : (
-                      <CircleAlert size={16} className="mt-0.5 shrink-0 text-amber-600" />
+                      <CircleX size={16} className="mt-0.5 shrink-0 text-red-600" />
                     )}
                     <span>{f.text}</span>
                   </li>
                 ))}
-                <li className="pt-1 text-xs text-muted">Verificação automática simples: confere a palavra, a pontuação e erros comuns.</li>
+                {checking && <li className="text-xs text-muted">Consultando o corretor gramatical...</li>}
+                <li className="pt-1 text-xs text-muted">
+                  Corretor automático: pega erros de gramática e de escrita, mas não entende o sentido da frase. Frases incompletas ou sem lógica podem passar.
+                  {!ltOk && " (O corretor online não respondeu agora; só as regras do app foram usadas.)"}
+                  {" "}Ao salvar, a frase guarda esse resultado: as marcadas para revisar ficam destacadas na lista.
+                </li>
               </ul>
             )}
 
@@ -179,17 +224,47 @@ export default function WritePage() {
 
         <aside className="surface h-fit p-5">
           <h3 className="text-sm font-bold">Minhas frases com &ldquo;{card.en}&rdquo;</h3>
+          {toReview > 0 && <p className="mt-1 text-xs font-medium text-amber-700">{toReview} para revisar</p>}
           {card.sentences.length === 0 ? (
             <p className="mt-3 text-sm text-muted">Nenhuma frase salva ainda.</p>
           ) : (
             <ul className="mt-4 space-y-3">
               {card.sentences.map((s) => (
-                <li key={s.id} className="group rounded-xl border border-line p-3">
+                <li
+                  key={s.id}
+                  className={cn(
+                    "group rounded-xl border p-3",
+                    s.status === "unsure" ? "border-amber-200 bg-amber-50" : s.status === "error" ? "border-red-200 bg-red-50" : "border-line",
+                  )}
+                >
+                  {(s.status === "unsure" || s.status === "error") && (
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className={cn("text-[11px] font-semibold", s.status === "error" ? "text-red-700" : "text-amber-700")}>
+                        {s.status === "error" ? "Com erro · revisar" : "Revisar · não tenho certeza"}
+                      </span>
+                      <button
+                        className="text-[11px] font-semibold text-muted underline-offset-2 hover:text-ink hover:underline"
+                        onClick={() => setSentenceStatus(card.id, s.id, "ok")}
+                      >
+                        marcar como revisada
+                      </button>
+                    </div>
+                  )}
                   <p className="text-sm leading-relaxed">{s.text}</p>
                   <div className="mt-2 flex items-center justify-between">
                     <span className="text-[11px] text-slate-400">{new Date(s.createdAt).toLocaleDateString("pt-BR")}</span>
                     <div className="flex items-center gap-1">
                       <SpeakButtons text={s.text} size="sm" />
+                      {(!s.status || s.status === "ok") && (
+                        <button
+                          aria-label="Marcar para revisar"
+                          title="Marcar para revisar"
+                          className="rounded-lg p-2 text-slate-300 hover:text-amber-600"
+                          onClick={() => setSentenceStatus(card.id, s.id, "unsure")}
+                        >
+                          <CircleHelp size={14} />
+                        </button>
+                      )}
                       <button
                         aria-label="Apagar frase"
                         className="rounded-lg p-2 text-slate-300 hover:text-red-500"
@@ -206,5 +281,24 @@ export default function WritePage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+const VERDICT = {
+  ok: { cls: "bg-emerald-50 text-emerald-800", icon: CheckCircle2, title: "Não encontrei erros", text: "Leia em voz alta e compare com os exemplos do card." },
+  unsure: { cls: "bg-amber-50 text-amber-800", icon: CircleHelp, title: "Não tenho certeza", text: "Algo na estrutura parece estranho. Vale revisar antes de confiar nessa frase." },
+  error: { cls: "bg-red-50 text-red-800", icon: CircleX, title: "Encontrei erro", text: "Veja os pontos abaixo e tente reescrever." },
+};
+
+function VerdictBanner({ verdict }: { verdict: SentenceStatus }) {
+  const v = VERDICT[verdict];
+  const Icon = v.icon;
+  return (
+    <li className={cn("-mx-1 mb-1 flex items-start gap-2 rounded-lg px-3 py-2.5", v.cls)}>
+      <Icon size={18} className="mt-0.5 shrink-0" />
+      <span>
+        <strong>{v.title}.</strong> {v.text}
+      </span>
+    </li>
   );
 }

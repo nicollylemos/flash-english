@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { AppData, Card, CardInput, GrammarProgress, Rating, Settings } from "./types";
+import type { AppData, Card, CardInput, GrammarProgress, Rating, Settings, UserSentence } from "./types";
 import { loadData, saveData } from "./storage";
 import { newSrs, schedule } from "./srs";
 import { SEED_CARDS } from "./seed";
@@ -71,7 +71,8 @@ interface Store {
   deleteCard: (id: string) => void;
   rateCard: (id: string, rating: Rating) => void;
   resetProgress: (id: string) => void;
-  addSentence: (id: string, text: string) => void;
+  addSentence: (id: string, text: string, status?: UserSentence["status"]) => void;
+  setSentenceStatus: (cardId: string, sentenceId: string, status: UserSentence["status"]) => void;
   deleteSentence: (cardId: string, sentenceId: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   saveGrammar: (slug: string, patch: { lessons?: number; score?: number }) => void;
@@ -160,11 +161,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const resetProgress = useCallback((id: string) => mutateCard(id, (c) => ({ ...c, srs: newSrs() })), [mutateCard]);
 
   const addSentence = useCallback(
-    (id: string, text: string) =>
+    (id: string, text: string, status?: UserSentence["status"]) =>
       mutateCard(id, (c) => ({
         ...c,
-        sentences: [{ id: uid(), text: text.trim(), createdAt: Date.now() }, ...c.sentences],
+        sentences: [{ id: uid(), text: text.trim(), createdAt: Date.now(), status }, ...c.sentences],
       })),
+    [mutateCard],
+  );
+
+  const setSentenceStatus = useCallback(
+    (cardId: string, sentenceId: string, status: UserSentence["status"]) =>
+      mutateCard(cardId, (c) => ({ ...c, sentences: c.sentences.map((s) => (s.id === sentenceId ? { ...s, status } : s)) })),
     [mutateCard],
   );
 
@@ -230,6 +237,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       rateCard,
       resetProgress,
       addSentence,
+      setSentenceStatus,
       deleteSentence,
       updateSettings,
       saveGrammar,
@@ -237,7 +245,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clearAll,
       restoreSample,
     }),
-    [ready, data, addCard, addCards, updateCard, deleteCard, rateCard, resetProgress, addSentence, deleteSentence, updateSettings, saveGrammar, importData, clearAll, restoreSample],
+    [ready, data, addCard, addCards, updateCard, deleteCard, rateCard, resetProgress, addSentence, setSentenceStatus, deleteSentence, updateSettings, saveGrammar, importData, clearAll, restoreSample],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

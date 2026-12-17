@@ -2,7 +2,22 @@ import type { Card } from "./types";
 import { escapeRegExp } from "./utils";
 import { conjugate } from "./conjugate";
 
-export type Feedback = { ok: boolean; text: string };
+export type Feedback = {
+  ok: boolean;
+  text: string;
+  /** error = erro identificado; unsure = parece estranho, vale revisar; task = sobre o exercício, não sobre a gramática */
+  level?: "error" | "unsure" | "task";
+};
+
+export type SentenceStatus = "ok" | "unsure" | "error";
+
+/** Resume os avisos em um status: erro > incerto > ok. */
+export function statusOf(feedback: Feedback[]): SentenceStatus {
+  if (feedback.some((f) => !f.ok && !f.level)) return "error";
+  if (feedback.some((f) => !f.ok && f.level === "error")) return "error";
+  if (feedback.some((f) => !f.ok && f.level === "unsure")) return "unsure";
+  return "ok";
+}
 
 /** Formas comuns de uma palavra/expressão (plural, -ed, -ing, 3ª pessoa). */
 function wordForms(word: string): RegExp {
@@ -29,6 +44,8 @@ const COMMON_MISTAKES: { re: RegExp; tip: string }[] = [
   { re: /\bmarried\s+with\b/i, tip: 'O certo é "married to".' },
   { re: /\b(?:in|at)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i, tip: 'Dias da semana usam "on": "on Monday".' },
   { re: /\bon\s+(january|february|march|april|may|june|july|august|september|october|november|december)\b(?!\s+\d)/i, tip: 'Meses sem dia usam "in": "in July".' },
+  { re: /\b(need|needs|needed|want|wants|wanted)\s+(quickly|fast|slowly|very|really|now|today|tomorrow|at|in|on|here|there|home)\b/i, tip: '"need" e "want" pedem complemento: "need to + verbo" (I need to go home) ou "need + algo/alguém" (I need you).' },
+  { re: /\b(go|goes|went|gone|going|come|comes|came|coming|get|gets|got|getting)\s+(to|at)\s+home\b/i, tip: 'Com verbo de movimento use só "home", sem to/at: "go home", "get home". "At home" é para quando você já está em casa.' },
   { re: /\ba\s+(?!one\b|once\b|eu)[aeio]\w+/i, tip: 'Antes de som de vogal normalmente se usa "an" (an apple, an idea).' },
 ];
 
@@ -62,13 +79,13 @@ export function checkSentence(sentence: string, card: Card): Feedback[] {
   out.push(
     hasWord
       ? { ok: true, text: `Você usou "${card.en}".` }
-      : { ok: false, text: `Não encontrei "${card.en}" (ou uma variação dela) na frase.` },
+      : { ok: false, level: "task", text: `Não encontrei "${card.en}" (ou uma variação dela) na frase.` },
   );
 
   out.push(
     words.length >= 4
       ? { ok: true, text: `Frase com ${words.length} palavras.` }
-      : { ok: false, text: "Tente uma frase com pelo menos 4 palavras para dar contexto." },
+      : { ok: false, level: "task", text: "Tente uma frase com pelo menos 4 palavras para dar contexto." },
   );
 
   if (!/^[A-Z"'(]/.test(s)) out.push({ ok: false, text: "Comece a frase com letra maiúscula." });
@@ -82,7 +99,6 @@ export function checkSentence(sentence: string, card: Card): Feedback[] {
     if (m.re.test(s)) out.push({ ok: false, text: m.tip });
   }
 
-  if (out.every((f) => f.ok)) out.push({ ok: true, text: "Nenhum problema comum encontrado. Leia em voz alta para fixar!" });
   return out;
 }
 

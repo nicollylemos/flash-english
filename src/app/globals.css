@@ -2,10 +2,101 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Paleta em canais RGB. Claro é o padrão; .dark troca os valores. */
+:root {
+  --page: 248 250 252;
+  --ink: 15 23 42;
+  --muted: 100 116 139;
+  --line: 226 232 240;
+  --white: 255 255 255;
+  --shadow: 15 23 42;
+
+  --slate-50: 248 250 252;
+  --slate-100: 241 245 249;
+  --slate-300: 203 213 225;
+  --slate-400: 148 163 184;
+  --slate-500: 100 116 139;
+  --slate-600: 71 85 105;
+  --slate-700: 51 65 85;
+  --slate-800: 30 41 59;
+  --slate-900: 15 23 42;
+
+  --emerald-50: 236 253 245;
+  --emerald-200: 167 243 208;
+  --emerald-400: 52 211 153;
+  --emerald-600: 5 150 105;
+  --emerald-700: 4 120 87;
+  --emerald-800: 6 95 70;
+
+  --red-50: 254 242 242;
+  --red-200: 254 202 202;
+  --red-300: 252 165 165;
+  --red-500: 239 68 68;
+  --red-600: 220 38 38;
+  --red-700: 185 28 28;
+  --red-800: 153 27 27;
+
+  --amber-50: 255 251 235;
+  --amber-100: 254 243 199;
+  --amber-200: 253 230 138;
+  --amber-600: 217 119 6;
+  --amber-700: 180 83 9;
+
+  --sky-50: 240 249 255;
+  --sky-700: 3 105 161;
+
+  color-scheme: light;
+}
+
+.dark {
+  --page: 14 16 20;
+  --ink: 236 238 242;
+  --muted: 148 155 168;
+  --line: 42 47 56;
+  --white: 24 27 33;
+  --shadow: 0 0 0;
+
+  --slate-50: 30 34 41;
+  --slate-100: 37 42 51;
+  --slate-300: 72 80 94;
+  --slate-400: 112 120 134;
+  --slate-500: 148 155 168;
+  --slate-600: 178 185 197;
+  --slate-700: 205 210 219;
+  --slate-800: 205 211 220;
+  --slate-900: 0 0 0;
+
+  --emerald-50: 17 45 35;
+  --emerald-200: 24 90 64;
+  --emerald-400: 52 170 125;
+  --emerald-600: 74 222 128;
+  --emerald-700: 110 231 160;
+  --emerald-800: 134 239 172;
+
+  --red-50: 55 22 24;
+  --red-200: 110 38 38;
+  --red-300: 150 52 52;
+  --red-500: 248 113 113;
+  --red-600: 248 113 113;
+  --red-700: 252 140 140;
+  --red-800: 254 165 165;
+
+  --amber-50: 52 40 14;
+  --amber-100: 84 64 18;
+  --amber-200: 112 82 22;
+  --amber-600: 251 191 36;
+  --amber-700: 252 211 77;
+
+  --sky-50: 14 40 60;
+  --sky-700: 125 200 245;
+
+  color-scheme: dark;
+}
+
 html,
 body {
-  background: #f8fafc;
-  color: #0f172a;
+  background: rgb(var(--page));
+  color: rgb(var(--ink));
 }
 
 @layer components {
