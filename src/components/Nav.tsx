@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Home, Layers, Monitor, Moon, PenLine, Repeat, Sun } from "lucide-react";
+import { BarChart3, BookOpen, Dumbbell, Home, Layers, Monitor, Moon, Repeat, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 
@@ -10,12 +10,18 @@ const LINKS = [
   { href: "/", label: "Início", icon: Home },
   { href: "/estudar", label: "Estudar", icon: Repeat },
   { href: "/cards", label: "Cards", icon: Layers },
-  { href: "/escrever", label: "Escrever", icon: PenLine },
+  { href: "/praticar", label: "Praticar", icon: Dumbbell },
   { href: "/gramatica", label: "Gramática", icon: BookOpen },
+  { href: "/relatorios", label: "Relatórios", icon: BarChart3, desktopOnly: true },
 ];
 
+/** Telas que ficam dentro de "Praticar". */
+const PRACTICE = ["/praticar", "/escrever", "/significados", "/historias"];
+
 function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  if (href === "/") return pathname === "/";
+  if (href === "/praticar") return PRACTICE.some((p) => pathname.startsWith(p));
+  return pathname.startsWith(href);
 }
 
 const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
@@ -70,7 +76,7 @@ export function Nav() {
       {/* Barra inferior no celular */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
         <div className="grid grid-cols-5">
-          {LINKS.map(({ href, label, icon: Icon }) => (
+          {LINKS.filter((l) => !l.desktopOnly).map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}

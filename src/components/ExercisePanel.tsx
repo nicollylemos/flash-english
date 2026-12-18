@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, RefreshCw, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Clock, Infinity as Free, RefreshCw, RotateCcw, Sparkles, Timer, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { getTopic, type Exercise } from "@/lib/grammar";
 import { buildRound, checkGap } from "@/lib/exercises";
@@ -10,6 +10,17 @@ import { Loading, SpeakButtons } from "./ui";
 
 type Result = "right" | "wrong" | null;
 type Item = { ex: Exercise; retry?: boolean };
+type Mode = "free" | "timed";
+type Answered = { ex: Exercise; given: string; ok: boolean };
+type OnAnswer = (ok: boolean, given: string) => void;
+
+/** Segundos por questão no modo cronometrado (montar frase leva mais tempo). */
+const SECONDS: Record<Exercise["kind"], number> = { gap: 20, choice: 15, order: 35, spot: 20 };
+
+function fmtTime(ms: number) {
+  const s = Math.round(ms / 1000);
+  return s >= 60 ? `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, "0")}s` : `${s}s`;
+}
 
 const KIND_LABEL: Record<Exercise["kind"], string> = {
   gap: "Complete a lacuna",
@@ -39,15 +50,18 @@ function promptText(ex: Exercise): string {
 }
 
 export function ExercisePanel({ slug }: { slug: string }) {
-  const { ready, cards, saveGrammar } = useStore();
+  const { ready, cards, saveGrammar, logActivity } = useStore();
   const topic = getTopic(slug);
   const [queue, setQueue] = useState<Item[] | null>(null);
   const [i, setI] = useState(0);
   const [firstTry, setFirstTry] = useState(0);
   const [baseSize, setBaseSize] = useState(0);
   const [result, setResult] = useState<Result>(null);
-  const [mistakes, setMistakes] = useState<Exercise[]>([]);
+  const [answers, setAnswers] = useState<Answered[]>([]);
   const [saved, setSaved] = useState(false);
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [startedAt, setStartedAt] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
 
   const newRound = useCallback(() => {
     if (!topic) return;
@@ -57,8 +71,9 @@ export function ExercisePanel({ slug }: { slug: string }) {
     setI(0);
     setFirstTry(0);
     setResult(null);
-    setMistakes([]);
+    setAnswers([]);
     setSaved(false);
+    setMode(null);
   }, [topic, cards]);
 
   // a rodada é aleatória: gera só no cliente, depois que os cards carregam
@@ -71,9 +86,10 @@ export function ExercisePanel({ slug }: { slug: string }) {
   useEffect(() => {
     if (done && !saved && baseSize > 0) {
       saveGrammar(slug, { score: firstTry / baseSize });
+      setElapsed(Date.now() - startedAt);
       setSaved(true);
     }
-  }, [done, saved, baseSize, firstTry, slug, saveGrammar]);
+  }, [done, saved, baseSize, firstTry, slug, saveGrammar, startedAt]);
 
   const next = useCallback(() => {
     setResult(null);
@@ -83,18 +99,47 @@ export function ExercisePanel({ slug }: { slug: string }) {
   if (!topic) return null;
   if (!queue) return <div className="surface"><Loading /></div>;
 
+  if (!mode) {
+    return (
+      <section className="surface p-6 sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Rodada de exercícios</p>
+        <p className="mt-1 text-lg font-bold">{baseSize} questões de {topic.title}</p>
+        <p className="mt-1 text-sm text-muted">Escolha como quer responder. No fim você vê cada erro com a sua resposta e a certa.</p>
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <ModeButton
+            icon={<Free size={18} />}
+            title="Sem tempo"
+            text="Responda no seu ritmo, com calma para pensar."
+            onClick={() => {
+              setMode("free");
+              setStartedAt(Date.now());
+            }}
+          />
+          <ModeButton
+            icon={<Timer size={18} />}
+            title="Cronometrado"
+            text="Cada questão tem um tempo (15–35s). Se acabar, conta como erro."
+            onClick={() => {
+              setMode("timed");
+              setStartedAt(Date.now());
+            }}
+          />
+        </div>
+      </section>
+    );
+  }
+
   const item = queue[i];
   const personalCount = queue.filter((q) => !q.retry && q.ex.personal).length;
 
-  function answer(ok: boolean) {
-    if (!queue || !item) return;
+  function answer(ok: boolean, given: string) {
+    if (!queue || !item || result) return;
     setResult(ok ? "right" : "wrong");
     if (!item.retry) {
+      setAnswers((a) => [...a, { ex: item.ex, given, ok }]);
+      logActivity([{ src: "grammar", score: ok ? 1 : 0, tags: [topic!.title], ref: slug }]);
       if (ok) setFirstTry((s) => s + 1);
-      else {
-        setMistakes((m) => [...m, item.ex]);
-        setQueue([...queue, { ex: item.ex, retry: true }]);
-      }
+      else setQueue([...queue, { ex: item.ex, retry: true }]);
     }
   }
 
@@ -106,22 +151,31 @@ export function ExercisePanel({ slug }: { slug: string }) {
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Resultado</p>
           <p className="mt-2 text-5xl font-bold tabular-nums">{pct}%</p>
           <p className="mt-2 text-sm text-muted">
-            {firstTry} de {baseSize} certas de primeira.{" "}
+            {firstTry} de {baseSize} certas de primeira{mode === "timed" ? " no cronometrado" : ""} · {fmtTime(elapsed)}.{" "}
             {pct === 100 ? "Perfeito!" : pct >= 80 ? "Tópico concluído." : "Faça mais uma rodada pra fixar."}
           </p>
         </div>
 
-        {mistakes.length > 0 && (
+        {answers.some((a) => !a.ok) && (
           <div className="mt-8">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Revise o que errou</p>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Onde você errou</p>
             <ul className="space-y-2">
-              {mistakes.map((ex, k) => (
-                <li key={k} className="rounded-xl border border-line px-4 py-3 text-sm">
-                  <p className="text-muted">{promptText(ex)}</p>
-                  <p className="mt-1 font-semibold text-emerald-700">{answerText(ex)}</p>
-                  <p className="mt-1 text-xs text-muted">{ex.explain}</p>
-                </li>
-              ))}
+              {answers
+                .filter((a) => !a.ok)
+                .map((a, k) => (
+                  <li key={k} className="rounded-xl border border-line px-4 py-3 text-sm">
+                    <p className="text-muted">{promptText(a.ex)}</p>
+                    <p className="mt-1.5">
+                      <span className="text-xs text-muted">Você: </span>
+                      <span className="text-red-600 line-through decoration-red-300">{a.given || "(sem resposta)"}</span>
+                    </p>
+                    <p className="mt-0.5">
+                      <span className="text-xs text-muted">Certo: </span>
+                      <span className="font-semibold text-emerald-700">{answerText(a.ex)}</span>
+                    </p>
+                    <p className="mt-1 text-xs text-muted">{a.ex.explain}</p>
+                  </li>
+                ))}
             </ul>
           </div>
         )}
@@ -142,9 +196,14 @@ export function ExercisePanel({ slug }: { slug: string }) {
           {item.retry ? "Revisão do erro" : `${Math.min(i + 1, baseSize)} de ${baseSize}`}
           {personalCount > 0 && !item.retry && ` · ${personalCount} com seu vocabulário`}
         </span>
-        <button onClick={newRound} className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink">
-          <RefreshCw size={14} /> Recomeçar
-        </button>
+        <span className="flex items-center gap-3">
+          {mode === "timed" && !result && (
+            <Countdown key={i} seconds={SECONDS[item.ex.kind]} onExpire={() => answer(false, "(tempo esgotado)")} />
+          )}
+          <button onClick={newRound} className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink">
+            <RefreshCw size={14} /> Recomeçar
+          </button>
+        </span>
       </div>
 
       <div className="mt-3 flex gap-1">
@@ -209,13 +268,13 @@ function Prompt({ text }: { text: string }) {
   );
 }
 
-function GapExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: "gap" }>; result: Result; onAnswer: (ok: boolean) => void }) {
+function GapExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: "gap" }>; result: Result; onAnswer: OnAnswer }) {
   const [value, setValue] = useState("");
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!result && value.trim()) onAnswer(checkGap(value, ex.answers));
+        if (!result && value.trim()) onAnswer(checkGap(value, ex.answers), value.trim());
       }}
     >
       <Prompt text={ex.prompt} />
@@ -246,7 +305,7 @@ function GapExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: "
   );
 }
 
-function ChoiceExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: "choice" }>; result: Result; onAnswer: (ok: boolean) => void }) {
+function ChoiceExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: "choice" }>; result: Result; onAnswer: OnAnswer }) {
   const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
@@ -256,7 +315,7 @@ function ChoiceExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind
       if (n >= 1 && n <= ex.options.length) {
         const o = ex.options[n - 1];
         setPicked(o);
-        onAnswer(o === ex.answer);
+        onAnswer(o === ex.answer, o);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -275,7 +334,7 @@ function ChoiceExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind
               disabled={!!result}
               onClick={() => {
                 setPicked(o);
-                onAnswer(isAnswer);
+                onAnswer(isAnswer, o);
               }}
               className={cn(
                 "flex items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm font-medium transition",
@@ -295,7 +354,7 @@ function ChoiceExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind
   );
 }
 
-function OrderExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: "order" }>; result: Result; onAnswer: (ok: boolean) => void }) {
+function OrderExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: "order" }>; result: Result; onAnswer: OnAnswer }) {
   const initial = useMemo(() => {
     // esconde as "pistas": maiúscula inicial e pontuação final
     const last = ex.words.length - 1;
@@ -350,7 +409,10 @@ function OrderExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind:
         <button
           className="btn-primary mt-5 w-full"
           disabled={pool.length > 0}
-          onClick={() => onAnswer(normalize(line.map((t) => t.w).join(" ")) === normalize(target))}
+          onClick={() => {
+            const given = line.map((t) => t.w).join(" ");
+            onAnswer(normalize(given) === normalize(target), given);
+          }}
         >
           Checar
         </button>
@@ -367,7 +429,7 @@ function OrderExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind:
   );
 }
 
-function SpotExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: "spot" }>; result: Result; onAnswer: (ok: boolean) => void }) {
+function SpotExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: "spot" }>; result: Result; onAnswer: OnAnswer }) {
   const [picked, setPicked] = useState<number | null>(null);
   return (
     <div>
@@ -380,7 +442,7 @@ function SpotExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: 
               disabled={!!result}
               onClick={() => {
                 setPicked(k);
-                onAnswer(isWrong);
+                onAnswer(isWrong, w);
               }}
               className={cn(
                 "rounded-lg border px-3 py-2 text-lg font-semibold transition",
@@ -401,5 +463,36 @@ function SpotExercise({ ex, result, onAnswer }: { ex: Extract<Exercise, { kind: 
         </p>
       )}
     </div>
+  );
+}
+
+function ModeButton({ icon, title, text, onClick }: { icon: React.ReactNode; title: string; text: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="flex items-start gap-3 rounded-xl border border-line bg-white p-4 text-left transition hover:border-slate-400">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-ink">{icon}</span>
+      <span>
+        <span className="block font-semibold">{title}</span>
+        <span className="mt-0.5 block text-xs text-muted">{text}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Contagem regressiva de uma questão; chama onExpire uma vez quando zera. */
+function Countdown({ seconds, onExpire }: { seconds: number; onExpire: () => void }) {
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    const end = Date.now() + seconds * 1000;
+    const t = setInterval(() => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 200);
+    return () => clearInterval(t);
+  }, [seconds]);
+  useEffect(() => {
+    if (left === 0) onExpire();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left]);
+  return (
+    <span className={cn("inline-flex items-center gap-1 text-xs font-semibold tabular-nums", left <= 5 ? "text-red-600" : "text-muted")}>
+      <Clock size={13} /> {left}s
+    </span>
   );
 }

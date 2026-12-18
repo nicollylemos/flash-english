@@ -26,6 +26,34 @@ function pickVoice(accent: Accent): SpeechSynthesisVoice | undefined {
   return preferred ?? exact[0] ?? voices.find((v) => norm(v.lang).startsWith("en"));
 }
 
+function utterance(text: string, opts: { accent: Accent; slow?: boolean; lang?: string }): SpeechSynthesisUtterance {
+  const u = new SpeechSynthesisUtterance(text);
+  if (opts.lang && !opts.lang.startsWith("en")) {
+    u.lang = opts.lang;
+  } else {
+    const voice = pickVoice(opts.accent);
+    if (voice) u.voice = voice;
+    u.lang = opts.accent;
+  }
+  u.rate = opts.slow ? 0.6 : 0.95;
+  return u;
+}
+
+/** Fala e resolve quando termina (ou é interrompida). Usado para ler a história frase a frase. */
+export function speakAsync(text: string, opts: { accent: Accent; slow?: boolean; lang?: string }): Promise<void> {
+  return new Promise((resolve) => {
+    if (!ttsSupported() || !text.trim()) return resolve();
+    const u = utterance(text, opts);
+    u.onend = () => resolve();
+    u.onerror = () => resolve();
+    window.speechSynthesis.speak(u);
+  });
+}
+
+export function stopSpeaking() {
+  if (ttsSupported()) window.speechSynthesis.cancel();
+}
+
 export function speak(text: string, opts: { accent: Accent; slow?: boolean; lang?: string } ) {
   if (!ttsSupported() || !text.trim()) return;
   const synth = window.speechSynthesis;

@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, ListChecks, PenLine, ScrollText } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Hammer, ListChecks, PenLine, ScrollText } from "lucide-react";
 import { getTopic, TOPICS } from "@/lib/grammar";
 import { getStructure } from "@/lib/structures";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Formula, GrammarTable, LessonView } from "./LessonView";
 import { ExercisePanel } from "../ExercisePanel";
+import { BuildPanel } from "./BuildPanel";
 
-type Tab = "learn" | "practice" | "summary";
+type Tab = "learn" | "build" | "practice" | "summary";
 
 const TABS: { id: Tab; label: string; icon: typeof BookOpen }[] = [
   { id: "learn", label: "Aprender", icon: BookOpen },
+  { id: "build", label: "Construir", icon: Hammer },
   { id: "practice", label: "Praticar", icon: ListChecks },
   { id: "summary", label: "Resumo", icon: ScrollText },
 ];
@@ -56,17 +58,17 @@ export function TopicView({ slug }: { slug: string }) {
       <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{topic.title}</h1>
       <p className="mt-1.5 text-sm text-muted">{topic.short}</p>
 
-      <div className="mt-6 grid grid-cols-3 gap-1 rounded-xl border border-line bg-white p-1">
+      <div className="mt-6 grid grid-cols-4 gap-1 rounded-xl border border-line bg-white p-1">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition",
+              "flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition sm:text-sm",
               tab === id ? "bg-ink text-white" : "text-muted hover:text-ink",
             )}
           >
-            <Icon size={15} /> {label}
+            <Icon size={15} className="hidden sm:block" /> {label}
           </button>
         ))}
       </div>
@@ -99,8 +101,8 @@ export function TopicView({ slug }: { slug: string }) {
                 <ArrowLeft size={16} /> Anterior
               </button>
               {last ? (
-                <button className="btn-primary" onClick={() => setTab("practice")}>
-                  Praticar agora <ArrowRight size={16} />
+                <button className="btn-primary" onClick={() => setTab("build")}>
+                  Construir frases <ArrowRight size={16} />
                 </button>
               ) : (
                 <button className="btn-primary" onClick={() => go(step + 1)}>
@@ -109,6 +111,15 @@ export function TopicView({ slug }: { slug: string }) {
               )}
             </div>
           </section>
+        )}
+
+        {tab === "build" && (
+          <>
+            <BuildPanel topic={topic} />
+            <button className="btn-primary mt-6 w-full" onClick={() => setTab("practice")}>
+              Ir para os exercícios <ArrowRight size={16} />
+            </button>
+          </>
         )}
 
         {tab === "practice" && <ExercisePanel slug={slug} />}

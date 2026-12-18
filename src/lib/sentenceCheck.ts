@@ -2,7 +2,7 @@ import type { Card } from "./types";
 import { escapeRegExp } from "./utils";
 import { conjugate } from "./conjugate";
 
-function hasCardWord(sentence: string, word: string): boolean {
+export function hasCardWord(sentence: string, word: string): boolean {
   if (wordForms(word).test(sentence)) return true;
   const f = conjugate(word);
   if (!f) return false;
@@ -38,7 +38,7 @@ function wordForms(word: string): RegExp {
 }
 
 /** Erros clássicos de brasileiros em inglês. */
-const COMMON_MISTAKES: { re: RegExp; tip: string }[] = [
+export const COMMON_MISTAKES: { re: RegExp; tip: string }[] = [
   { re: /\b(i|you|we|they)\s+(am|are|is)\s+agree\b/i, tip: '"agree" já é verbo: diga "I agree", não "I am agree".' },
   { re: /\bpeople\s+is\b/i, tip: '"people" é plural: use "people are".' },
   { re: /\bmore\s+(better|worse|bigger|easier)\b/i, tip: 'Comparativo duplo: use só "better/worse/bigger/easier".' },

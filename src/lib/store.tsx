@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { AppData, Card, CardInput, GrammarProgress, Rating, Settings, UserSentence } from "./types";
+import type { ActivityEvent, AppData, Card, CardInput, GrammarProgress, Rating, Settings, UserSentence } from "./types";
 import { loadData, saveData } from "./storage";
 import { newSrs, schedule } from "./srs";
 import { SEED_CARDS } from "./seed";
@@ -32,8 +32,12 @@ function initialData(): AppData {
     settings: DEFAULT_SETTINGS,
     studyDays: [],
     grammar: {},
+    log: [],
   };
 }
+
+/** Guarda só os últimos eventos para o JSON não crescer sem limite. */
+const LOG_LIMIT = 4000;
 
 /** Garante formato válido ao carregar/importar. */
 function sanitize(raw: unknown): AppData {
@@ -57,6 +61,7 @@ function sanitize(raw: unknown): AppData {
     settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) },
     studyDays: Array.isArray(d.studyDays) ? d.studyDays : [],
     grammar: d.grammar && typeof d.grammar === "object" ? d.grammar : {},
+    log: Array.isArray(d.log) ? d.log.filter((e) => e && typeof e.score === "number").slice(-LOG_LIMIT) : [],
   };
 }
 
@@ -76,6 +81,7 @@ interface Store {
   deleteSentence: (cardId: string, sentenceId: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   saveGrammar: (slug: string, patch: { lessons?: number; score?: number }) => void;
+  logActivity: (events: Omit<ActivityEvent, "at">[]) => void;
   importData: (raw: unknown, mode: "replace" | "merge") => number;
   clearAll: () => void;
   restoreSample: () => void;
@@ -84,7 +90,7 @@ interface Store {
 const StoreContext = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<AppData>(() => ({ version: 1, cards: [], settings: DEFAULT_SETTINGS, studyDays: [], grammar: {} }));
+  const [data, setData] = useState<AppData>(() => ({ version: 1, cards: [], settings: DEFAULT_SETTINGS, studyDays: [], grammar: {}, log: [] }));
   const [ready, setReady] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataRef = useRef(data);
@@ -151,10 +157,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const rateCard = useCallback((id: string, rating: Rating) => {
     const today = todayKey();
+    setData((d) => {
+      const card = d.cards.find((c) => c.id === id);
+      const event: ActivityEvent | null = card
+        ? { at: Date.now(), src: "card", score: rating === "good" ? 1 : rating === "hard" ? 0.5 : 0, tags: card.tags, ref: id }
+        : null;
+      return {
+        ...d,
+        studyDays: d.studyDays.includes(today) ? d.studyDays : [...d.studyDays, today].slice(-400),
+        cards: d.cards.map((c) => (c.id === id ? { ...c, srs: schedule(c.srs, rating) } : c)),
+        log: event ? [...d.log, event].slice(-LOG_LIMIT) : d.log,
+      };
+    });
+  }, []);
+
+  const logActivity = useCallback((events: Omit<ActivityEvent, "at">[]) => {
+    if (!events.length) return;
+    const now = Date.now();
+    const today = todayKey();
     setData((d) => ({
       ...d,
       studyDays: d.studyDays.includes(today) ? d.studyDays : [...d.studyDays, today].slice(-400),
-      cards: d.cards.map((c) => (c.id === id ? { ...c, srs: schedule(c.srs, rating) } : c)),
+      log: [...d.log, ...events.map((e, i) => ({ ...e, at: now + i }))].slice(-LOG_LIMIT),
     }));
   }, []);
 
@@ -213,7 +237,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return fresh.length;
   }, []);
 
-  const clearAll = useCallback(() => setData((d) => ({ ...d, cards: [], studyDays: [] })), []);
+  const clearAll = useCallback(() => setData((d) => ({ ...d, cards: [], studyDays: [], log: [] })), []);
 
   const restoreSample = useCallback(() => {
     setData((d) => {
@@ -241,11 +265,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteSentence,
       updateSettings,
       saveGrammar,
+      logActivity,
       importData,
       clearAll,
       restoreSample,
     }),
-    [ready, data, addCard, addCards, updateCard, deleteCard, rateCard, resetProgress, addSentence, setSentenceStatus, deleteSentence, updateSettings, saveGrammar, importData, clearAll, restoreSample],
+    [ready, data, addCard, addCards, updateCard, deleteCard, rateCard, resetProgress, addSentence, setSentenceStatus, deleteSentence, updateSettings, saveGrammar, logActivity, importData, clearAll, restoreSample],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

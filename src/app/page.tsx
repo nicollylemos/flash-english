@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, Download, PenLine, Plus, Upload } from "lucide-react";
+import { ArrowRight, BarChart3, BookOpen, Download, Headphones, PenLine, Plus, Upload } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { cardStatus, isDue } from "@/lib/srs";
 import { downloadJson } from "@/lib/storage";
@@ -94,8 +94,20 @@ export default function HomePage() {
         <Shortcut
           href="/gramatica"
           icon={<BookOpen size={18} />}
-          title="Gramática"
-          text="Regras explicadas e exercícios com o seu vocabulário."
+          title="Trilha de gramática"
+          text="Aprenda a regra, construa frases e pratique com ou sem tempo."
+        />
+        <Shortcut
+          href="/historias"
+          icon={<Headphones size={18} />}
+          title="Histórias"
+          text="Ouça, traduza e veja como cada frase foi montada."
+        />
+        <Shortcut
+          href="/relatorios"
+          icon={<BarChart3 size={18} />}
+          title="Relatórios"
+          text="Veja as categorias em que você mais erra e onde focar."
         />
       </section>
 

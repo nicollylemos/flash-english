@@ -61,6 +61,20 @@ export interface GrammarProgress {
   at: number;
 }
 
+/** De onde veio a resposta registrada nos relatórios. */
+export type ActivitySource = "card" | "grammar" | "meanings" | "text" | "story";
+
+export interface ActivityEvent {
+  at: number;
+  src: ActivitySource;
+  /** 1 = acertou, 0.5 = com dificuldade, 0 = errou */
+  score: number;
+  /** categorias (tags do card, tópico, "Significados"...) */
+  tags: string[];
+  /** id do card, slug do tópico, palavra ou id da história */
+  ref?: string;
+}
+
 export interface AppData {
   version: 1;
   cards: Card[];
@@ -68,6 +82,8 @@ export interface AppData {
   /** dias (YYYY-MM-DD) com pelo menos uma revisão */
   studyDays: string[];
   grammar: Record<string, GrammarProgress>;
+  /** histórico de respostas usado nos relatórios (mais recentes no fim) */
+  log: ActivityEvent[];
 }
 
 export type CardInput = Pick<Card, "en" | "pt" | "examples" | "image" | "tags">;
