@@ -92,6 +92,29 @@ export interface Schedule {
   done: Record<string, string[]>;
 }
 
+export type Slot = "hat" | "glasses" | "neck" | "body" | "bg";
+
+export interface PointsEntry {
+  at: number;
+  amount: number;
+  reason: string;
+}
+
+/** Perfil com pontos, personagem e tema. */
+export interface Profile {
+  name: string;
+  /** saldo disponível pra gastar */
+  points: number;
+  /** total já ganho (define o nível) */
+  earned: number;
+  owned: string[];
+  equipped: Partial<Record<Slot, string>>;
+  palette: string;
+  /** dia (YYYY-MM-DD) do último bônus diário */
+  lastBonus?: string;
+  history: PointsEntry[];
+}
+
 export interface AppData {
   version: 1;
   cards: Card[];
@@ -102,6 +125,7 @@ export interface AppData {
   /** histórico de respostas usado nos relatórios (mais recentes no fim) */
   log: ActivityEvent[];
   schedule: Schedule;
+  profile: Profile;
 }
 
 export type CardInput = Pick<Card, "en" | "pt" | "examples" | "image" | "tags">;

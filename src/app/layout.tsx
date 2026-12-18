@@ -4,6 +4,8 @@ import "./globals.css";
 import { StoreProvider } from "@/lib/store";
 import { Nav } from "@/components/Nav";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { PALETTE_CSS } from "@/lib/shop";
+import { PaletteSync } from "@/components/PaletteSync";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -34,9 +36,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR" className={`${montserrat.variable} ${bricolage.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <style dangerouslySetInnerHTML={{ __html: PALETTE_CSS }} />
       </head>
       <body className="min-h-screen bg-page font-sans antialiased">
         <StoreProvider>
+          <PaletteSync />
           <Nav />
           <main className="mx-auto w-full max-w-5xl px-4 pb-28 pt-6 sm:px-6 sm:pb-16 sm:pt-10">{children}</main>
         </StoreProvider>

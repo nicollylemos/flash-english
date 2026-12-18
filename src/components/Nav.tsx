@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useStore } from "@/lib/store";
+import { Mascot } from "@/components/Mascot";
 import { BarChart3, BookOpen, CalendarDays, Dumbbell, Home, Layers, Monitor, Moon, Repeat, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
@@ -44,6 +47,42 @@ function ThemeToggle() {
   );
 }
 
+/** Atalho pro perfil com o saldo de pontos; mostra "+N" quando ganha. */
+function PointsPill() {
+  const { ready, profile } = useStore();
+  const prev = useRef<number | null>(null);
+  const [gain, setGain] = useState<{ n: number; k: number } | null>(null);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (prev.current !== null && profile.points > prev.current) {
+      setGain({ n: profile.points - prev.current, k: Date.now() });
+      const t = setTimeout(() => setGain(null), 1600);
+      prev.current = profile.points;
+      return () => clearTimeout(t);
+    }
+    prev.current = profile.points;
+  }, [ready, profile.points]);
+
+  return (
+    <Link
+      href="/perfil"
+      aria-label={`Perfil: ${profile.points} pontos`}
+      className="relative flex items-center gap-1.5 rounded-full border border-line bg-white py-1 pl-1 pr-3 text-xs font-bold tabular-nums transition hover:border-slate-400"
+    >
+      <span className="h-7 w-7 overflow-hidden rounded-full">
+        <Mascot equipped={profile.equipped} className="h-full w-full" />
+      </span>
+      {ready ? profile.points : "–"}
+      {gain && (
+        <span key={gain.k} className="points-pop pointer-events-none absolute -bottom-5 right-1 text-[11px] font-bold text-emerald-700">
+          +{gain.n}
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export function Nav() {
   const pathname = usePathname();
   return (
@@ -70,6 +109,7 @@ export function Nav() {
               ))}
             </nav>
             <ThemeToggle />
+            <PointsPill />
           </div>
         </div>
       </header>

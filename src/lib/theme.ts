@@ -8,7 +8,7 @@ export const THEME_KEY = "flash-english:theme";
 const EVENT = "flash-english:theme";
 
 /** Script que roda antes da página pintar, para não piscar claro → escuro. */
-export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_KEY}");var d=t==="dark"||((!t||t==="system")&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
+export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_KEY}");var d=t==="dark"||((!t||t==="system")&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);var p=localStorage.getItem("flash-english:palette");if(p)document.documentElement.dataset.palette=p;}catch(e){}})();`;
 
 function readChoice(): ThemeChoice {
   try {

@@ -148,3 +148,14 @@ body {
     transition: none;
   }
 }
+
+/* "+N" de pontos ganhos */
+@keyframes points-pop {
+  0% { opacity: 0; transform: translateY(4px); }
+  20% { opacity: 1; transform: translateY(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+.points-pop {
+  animation: points-pop 1.6s ease-out forwards;
+}

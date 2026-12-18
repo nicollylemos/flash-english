@@ -292,8 +292,9 @@ function CategoryFilter({ cards, selected, onChange }: { cards: Card[]; selected
       </button>
       {open && (
         <>
-          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-40 mt-2 w-[min(320px,calc(100vw-2rem))] rounded-2xl border border-line bg-white p-3 shadow-card">
+          <div className="fixed inset-0 z-30 bg-black/30 sm:bg-transparent" onClick={() => setOpen(false)} />
+          <div className="fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto rounded-t-3xl border border-line bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-card sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:mt-2 sm:max-h-[60vh] sm:w-[320px] sm:rounded-2xl sm:p-3">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line sm:hidden" />
             <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted">Estudar</p>
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -320,6 +321,7 @@ function CategoryFilter({ cards, selected, onChange }: { cards: Card[]; selected
               ))}
             </div>
             <p className="mt-3 px-1 text-[11px] text-muted">Pode escolher várias. O número é quantos cards dessa categoria estão para hoje.</p>
+            <button className="btn-primary mt-4 w-full sm:hidden" onClick={() => setOpen(false)}>Pronto</button>
           </div>
         </>
       )}
