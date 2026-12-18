@@ -11,6 +11,7 @@ const config: Config = {
     extend: {
       fontFamily: {
         sans: ["var(--font-montserrat)", "system-ui", "sans-serif"],
+        display: ["var(--font-display)", "var(--font-montserrat)", "system-ui", "sans-serif"],
       },
       colors: {
         page: v("page"),

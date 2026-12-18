@@ -147,7 +147,7 @@ export default function TextPracticePage() {
       <BackLink />
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Escreva {format === "frase" ? "uma frase" : format === "paragrafo" ? "um parágrafo" : "uma história"}</h1>
+          <h1 className="text-2xl font-display font-extrabold tracking-tight">Escreva {format === "frase" ? "uma frase" : format === "paragrafo" ? "um parágrafo" : "uma história"}</h1>
           <p className="mt-1 text-sm text-muted">{fmt.hint}</p>
         </div>
         <button className="btn-ghost" onClick={() => setWords(null)}>

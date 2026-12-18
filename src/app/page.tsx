@@ -59,7 +59,7 @@ export default function HomePage() {
     <div className="space-y-8">
       <section className="surface overflow-hidden p-6 sm:p-10">
         <p className="text-sm font-medium text-muted">{days > 0 ? `${days} dia(s) seguidos de estudo` : "Bora começar hoje"}</p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+        <h1 className="mt-2 text-3xl font-display font-extrabold tracking-tight sm:text-4xl">
           {toStudy > 0 ? `${toStudy} card${toStudy > 1 ? "s" : ""} para hoje` : "Tudo em dia por aqui"}
         </h1>
         <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
