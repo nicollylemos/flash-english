@@ -42,6 +42,8 @@ export interface Card {
   updatedAt: number;
   srs: SrsState;
   sentences: UserSentence[];
+  /** marcada pra revisar à parte (palavra com dificuldade) */
+  flagged?: boolean;
 }
 
 export interface Settings {
@@ -75,6 +77,21 @@ export interface ActivityEvent {
   ref?: string;
 }
 
+/** Uma atividade planejada num dia da semana. */
+export interface PlanItem {
+  id: string;
+  /** id de ACTIVITIES (lib/schedule) ou um texto livre */
+  activity: string;
+  minutes?: number;
+}
+
+export interface Schedule {
+  /** 7 listas, de segunda (0) a domingo (6) */
+  week: PlanItem[][];
+  /** dia (YYYY-MM-DD) -> ids dos itens marcados como feitos */
+  done: Record<string, string[]>;
+}
+
 export interface AppData {
   version: 1;
   cards: Card[];
@@ -84,6 +101,7 @@ export interface AppData {
   grammar: Record<string, GrammarProgress>;
   /** histórico de respostas usado nos relatórios (mais recentes no fim) */
   log: ActivityEvent[];
+  schedule: Schedule;
 }
 
 export type CardInput = Pick<Card, "en" | "pt" | "examples" | "image" | "tags">;

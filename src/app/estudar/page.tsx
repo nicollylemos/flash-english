@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, Check, ChevronDown, RotateCcw, X } from "lucide-react";
+import { ArrowLeftRight, Bookmark, Check, ChevronDown, RotateCcw, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { buildQueue, isDue, previewLabel, RELEARN_GAP } from "@/lib/srs";
 import { cn, shuffle } from "@/lib/utils";
@@ -10,12 +10,12 @@ import { Flashcard } from "@/components/Flashcard";
 import { EmptyState, Loading, PageHeader, Segmented } from "@/components/ui";
 import type { Card, Direction, Rating } from "@/lib/types";
 
-type Session = { queue: string[]; total: number; done: number; tally: Record<Rating, number> };
+type Session = { queue: string[]; total: number; done: number; tally: Record<Rating, number>; flagged?: boolean };
 
 const EMPTY_TALLY: Record<Rating, number> = { again: 0, hard: 0, good: 0 };
 
 export default function StudyPage() {
-  const { ready, cards, settings, rateCard, updateSettings } = useStore();
+  const { ready, cards, settings, rateCard, updateSettings, toggleFlag } = useStore();
   const [session, setSession] = useState<Session | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [direction, setDirection] = useState<Direction>(settings.direction);
@@ -30,13 +30,20 @@ export default function StudyPage() {
     [cards, tagKey], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  const flaggedCount = useMemo(() => cards.filter((c) => c.flagged).length, [cards]);
+
   const start = useCallback(
-    (mode: "due" | "all") => {
-      const queue = mode === "due" ? buildQueue(pool, settings.newPerSession) : shuffle(pool.map((c) => c.id)).slice(0, 30);
-      setSession({ queue, total: queue.length, done: 0, tally: { ...EMPTY_TALLY } });
+    (mode: "due" | "all" | "flagged") => {
+      const queue =
+        mode === "due"
+          ? buildQueue(pool, settings.newPerSession)
+          : mode === "flagged"
+            ? shuffle(cards.filter((c) => c.flagged).map((c) => c.id))
+            : shuffle(pool.map((c) => c.id)).slice(0, 30);
+      setSession({ queue, total: queue.length, done: 0, tally: { ...EMPTY_TALLY }, flagged: mode === "flagged" });
       setFlipped(false);
     },
-    [pool, settings.newPerSession],
+    [pool, cards, settings.newPerSession],
   );
 
   // trocou as categorias: recomeça a sessão com o novo filtro
@@ -77,19 +84,30 @@ export default function StudyPage() {
       if (e.code === "Space") {
         e.preventDefault();
         setFlipped((f) => !f);
-      } else if (flipped && e.key === "1") rate("again");
+      } else if (e.key === "m" || e.key === "M") toggleFlag(current.id);
+      else if (flipped && e.key === "1") rate("again");
       else if (flipped && e.key === "2") rate("hard");
       else if (flipped && e.key === "3") rate("good");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, flipped, rate]);
+  }, [current, flipped, rate, toggleFlag]);
 
   if (!ready || !session) return <Loading />;
 
   const categoryFilter = (
     <CategoryFilter cards={cards} selected={studyTags} onChange={(tags) => updateSettings({ studyTags: tags })} />
   );
+
+  const flaggedButton =
+    flaggedCount > 0 && !session.flagged ? (
+      <button
+        onClick={() => start("flagged")}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-ink"
+      >
+        <Bookmark size={14} /> Marcadas <span className="opacity-60">{flaggedCount}</span>
+      </button>
+    ) : null;
 
   const directionToggle = (
     <Segmented<Direction>
@@ -129,7 +147,7 @@ export default function StudyPage() {
           }
         />
         <EmptyState
-          title={studied ? "Sessão concluída" : studyTags.length ? "Nada para revisar nessas categorias" : "Nada para revisar agora"}
+          title={studied && session.flagged ? "Revisão das marcadas concluída" : studied ? "Sessão concluída" : studyTags.length ? "Nada para revisar nessas categorias" : "Nada para revisar agora"}
           text={
             studied
               ? `Você respondeu ${session.done} vez(es): ${session.tally.good} lembro, ${session.tally.hard} revisar, ${session.tally.again} não lembro.`
@@ -137,6 +155,11 @@ export default function StudyPage() {
           }
           action={
             <div className="flex flex-wrap justify-center gap-2">
+              {flaggedCount > 0 && (
+                <button className="btn-ghost" onClick={() => start("flagged")}>
+                  <Bookmark size={16} /> Revisar marcadas ({flaggedCount})
+                </button>
+              )}
               <button className="btn-ghost" onClick={() => start("all")}>
                 <RotateCcw size={16} /> Treinar cards aleatórios
               </button>
@@ -156,9 +179,15 @@ export default function StudyPage() {
         <div className="flex items-center gap-2 text-sm font-semibold text-muted">
           <ArrowLeftRight size={16} />
           {session.queue.length} restante(s)
+          {session.flagged && (
+            <button onClick={() => start("due")} className="chip ml-1 gap-1 hover:text-ink" title="Sair das marcadas">
+              <Bookmark size={12} /> só marcadas <X size={12} />
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {categoryFilter}
+          {flaggedButton}
+          {!session.flagged && categoryFilter}
           {directionToggle}
         </div>
       </div>
@@ -169,7 +198,21 @@ export default function StudyPage() {
 
       <Flashcard key={current.id + session.done} card={current} direction={direction} flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
 
-      <div className="mt-6">
+      <div className="mt-3 flex justify-center">
+        <button
+          onClick={() => toggleFlag(current.id)}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+            current.flagged ? "text-ink" : "text-muted hover:text-ink",
+          )}
+          title="Marcar pra revisar depois (tecla M)"
+        >
+          <Bookmark size={14} className={cn(current.flagged && "fill-current")} />
+          {current.flagged ? "Marcada pra revisar" : "Marcar pra revisar"}
+        </button>
+      </div>
+
+      <div className="mt-4">
         {flipped ? (
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <RateBtn label="Não lembro" hint={previewLabel(current.srs, "again")} kbd="1" onClick={() => rate("again")} tone="red" icon={<X size={16} />} />

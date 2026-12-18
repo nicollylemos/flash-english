@@ -54,7 +54,7 @@ export function StoryReader({ id }: { id: string }) {
       <p className="text-xs font-semibold uppercase tracking-wide text-muted">
         {story.level} · {story.focus}
       </p>
-      <h1 className="mt-1 text-2xl font-display font-extrabold tracking-tight sm:text-3xl">{story.title}</h1>
+      <h1 className="mt-1 text-2xl font-display font-extrabold uppercase tracking-tight sm:text-3xl">{story.title}</h1>
       <p className="mt-1 text-sm text-muted">{story.pt}</p>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">

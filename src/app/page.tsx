@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import { ArrowRight, BarChart3, BookOpen, Download, Headphones, PenLine, Plus, Upload } from "lucide-react";
+import { ArrowRight, BarChart3, BookOpen, CalendarDays, Download, Headphones, PenLine, Plus, Upload } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { cardStatus, isDue } from "@/lib/srs";
 import { downloadJson } from "@/lib/storage";
@@ -59,7 +59,7 @@ export default function HomePage() {
     <div className="space-y-8">
       <section className="surface overflow-hidden p-6 sm:p-10">
         <p className="text-sm font-medium text-muted">{days > 0 ? `${days} dia(s) seguidos de estudo` : "Bora começar hoje"}</p>
-        <h1 className="mt-2 text-3xl font-display font-extrabold tracking-tight sm:text-4xl">
+        <h1 className="mt-2 text-3xl font-display font-extrabold uppercase tracking-tight sm:text-4xl">
           {toStudy > 0 ? `${toStudy} card${toStudy > 1 ? "s" : ""} para hoje` : "Tudo em dia por aqui"}
         </h1>
         <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
@@ -85,6 +85,12 @@ export default function HomePage() {
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2">
+        <Shortcut
+          href="/cronograma"
+          icon={<CalendarDays size={18} />}
+          title="Cronograma"
+          text="Monte sua semana de estudo e marque o que já fez hoje."
+        />
         <Shortcut
           href="/escrever"
           icon={<PenLine size={18} />}

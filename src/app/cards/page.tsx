@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ListPlus, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Bookmark, ListPlus, Pencil, Plus, RotateCcw, Search, Share2, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { cardStatus, formatDays, STATUS_LABEL, type CardStatus } from "@/lib/srs";
 import { CardForm } from "@/components/CardForm";
@@ -24,8 +24,22 @@ function nextReview(card: Card): string {
   return days <= 0 ? "revisar hoje" : `revisão em ${formatDays(days)}`;
 }
 
+/** Gera a lista no mesmo formato do "Em lista", pra quem receber colar e importar direto. */
+function toShareText(list: Card[]): string {
+  return list
+    .map((c) => {
+      const cols = [c.en, c.pt, ...c.examples.flatMap((e) => [e.en, e.pt])];
+      if (c.tags.length) cols.push(c.tags.join(", "));
+      if (c.image && /^https?:\/\//i.test(c.image)) cols.push(c.image);
+      return cols.map((x) => x.replace(/[|\r\n]+/g, " ").trim()).join(" | ");
+    })
+    .join("\n");
+}
+
 function CardsInner() {
-  const { ready, cards, addCard, addCards, updateCard, deleteCard, resetProgress, restoreSample } = useStore();
+  const { ready, cards, addCard, addCards, updateCard, deleteCard, resetProgress, restoreSample, toggleFlag } = useStore();
+  const [onlyFlagged, setOnlyFlagged] = useState(false);
+  const flaggedCount = cards.filter((c) => c.flagged).length;
   const params = useSearchParams();
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -49,9 +63,27 @@ function CardsInner() {
   const filtered = useMemo(() => {
     const q = normalize(query);
     return cards.filter(
-      (c) => (!tag || c.tags.includes(tag)) && (!q || normalize(`${c.en} ${c.pt} ${c.tags.join(" ")}`).includes(q)),
+      (c) => (!onlyFlagged || c.flagged) && (!tag || c.tags.includes(tag)) && (!q || normalize(`${c.en} ${c.pt} ${c.tags.join(" ")}`).includes(q)),
     );
-  }, [cards, query, tag]);
+  }, [cards, query, tag, onlyFlagged]);
+
+  async function shareList() {
+    const text = toShareText(filtered);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Minha lista do Flash English", text });
+        return;
+      }
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(`Lista com ${filtered.length} palavra(s) copiada. É só colar pro seu amigo — ele importa em "Em lista".`);
+    } catch {
+      setNotice("Não deu pra copiar automaticamente. Tente de novo.");
+    }
+  }
 
   if (!ready) return <Loading />;
 
@@ -61,7 +93,12 @@ function CardsInner() {
         title="Meus cards"
         subtitle={`${cards.length} palavra(s) e expressão(ões) cadastradas. Sem limite.`}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {filtered.length > 0 && (
+              <button className="btn-ghost" onClick={shareList} title="Compartilhar a lista (respeita a busca e o filtro)">
+                <Share2 size={16} /> Compartilhar
+              </button>
+            )}
             <button className="btn-ghost" onClick={() => setBulk(true)}>
               <ListPlus size={16} /> Em lista
             </button>
@@ -85,8 +122,13 @@ function CardsInner() {
             <Search size={16} className="pointer-events-none absolute left-3.5 top-3 text-slate-400" />
             <input className="input pl-10" placeholder="Buscar palavra, tradução ou categoria" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          {allTags.length > 0 && (
+          {(allTags.length > 0 || flaggedCount > 0) && (
             <div className="flex flex-wrap gap-2">
+              {flaggedCount > 0 && (
+                <TagPill active={onlyFlagged} onClick={() => setOnlyFlagged((v) => !v)}>
+                  <span className="inline-flex items-center gap-1"><Bookmark size={12} /> Marcadas {flaggedCount}</span>
+                </TagPill>
+              )}
               <TagPill active={!tag} onClick={() => setTag(null)}>Todas</TagPill>
               {allTags.map((t) => (
                 <TagPill key={t} active={tag === t} onClick={() => setTag(tag === t ? null : t)}>
@@ -145,6 +187,9 @@ function CardsInner() {
                       {c.sentences.length > 0 && ` · ${c.sentences.length} frase(s)`}
                     </span>
                     <div className="flex gap-0.5">
+                      <IconBtn label={c.flagged ? "Desmarcar" : "Marcar pra revisar"} active={c.flagged} onClick={() => toggleFlag(c.id)}>
+                        <Bookmark size={15} className={cn(c.flagged && "fill-current")} />
+                      </IconBtn>
                       <IconBtn label="Editar" onClick={() => setEditing(c)}><Pencil size={15} /></IconBtn>
                       {c.srs.reviews > 0 && (
                         <IconBtn label="Zerar progresso" onClick={() => confirm(`Zerar o progresso de "${c.en}"?`) && resetProgress(c.id)}>
@@ -205,13 +250,13 @@ function TagPill({ active, onClick, children }: { active: boolean; onClick: () =
   );
 }
 
-function IconBtn({ label, onClick, danger, children }: { label: string; onClick: () => void; danger?: boolean; children: React.ReactNode }) {
+function IconBtn({ label, onClick, danger, active, children }: { label: string; onClick: () => void; danger?: boolean; active?: boolean; children: React.ReactNode }) {
   return (
     <button
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={cn("rounded-lg p-2 text-slate-400 transition hover:bg-slate-100", danger ? "hover:text-red-500" : "hover:text-ink")}
+      className={cn("rounded-lg p-2 transition hover:bg-slate-100", active ? "text-ink" : "text-slate-400", danger ? "hover:text-red-500" : "hover:text-ink")}
     >
       {children}
     </button>

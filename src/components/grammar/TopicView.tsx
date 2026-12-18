@@ -55,7 +55,7 @@ export function TopicView({ slug }: { slug: string }) {
         <ArrowLeft size={16} /> Gramática
       </Link>
       <p className="text-xs font-semibold uppercase tracking-wide text-muted">{topic.level}</p>
-      <h1 className="mt-1 text-2xl font-display font-extrabold tracking-tight sm:text-3xl">{topic.title}</h1>
+      <h1 className="mt-1 text-2xl font-display font-extrabold uppercase tracking-tight sm:text-3xl">{topic.title}</h1>
       <p className="mt-1.5 text-sm text-muted">{topic.short}</p>
 
       <div className="mt-6 grid grid-cols-4 gap-1 rounded-xl border border-line bg-white p-1">

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, BookOpen, Dumbbell, Home, Layers, Monitor, Moon, Repeat, Sun } from "lucide-react";
+import { BarChart3, BookOpen, CalendarDays, Dumbbell, Home, Layers, Monitor, Moon, Repeat, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 
@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/cards", label: "Cards", icon: Layers },
   { href: "/praticar", label: "Praticar", icon: Dumbbell },
   { href: "/gramatica", label: "Gramática", icon: BookOpen },
+  { href: "/cronograma", label: "Cronograma", icon: CalendarDays, desktopOnly: true },
   { href: "/relatorios", label: "Relatórios", icon: BarChart3, desktopOnly: true },
 ];
 

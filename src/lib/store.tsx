@@ -1,11 +1,12 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { ActivityEvent, AppData, Card, CardInput, GrammarProgress, Rating, Settings, UserSentence } from "./types";
+import type { ActivityEvent, AppData, Card, CardInput, GrammarProgress, Rating, Schedule, Settings, UserSentence } from "./types";
 import { loadData, saveData } from "./storage";
 import { newSrs, schedule } from "./srs";
 import { SEED_CARDS } from "./seed";
 import { todayKey, uid } from "./utils";
+import { emptySchedule, sanitizeSchedule } from "./schedule";
 
 const DEFAULT_SETTINGS: Settings = { direction: "en-pt", accent: "en-US", newPerSession: 15, studyTags: [] };
 
@@ -33,6 +34,7 @@ function initialData(): AppData {
     studyDays: [],
     grammar: {},
     log: [],
+    schedule: emptySchedule(),
   };
 }
 
@@ -62,6 +64,7 @@ function sanitize(raw: unknown): AppData {
     studyDays: Array.isArray(d.studyDays) ? d.studyDays : [],
     grammar: d.grammar && typeof d.grammar === "object" ? d.grammar : {},
     log: Array.isArray(d.log) ? d.log.filter((e) => e && typeof e.score === "number").slice(-LOG_LIMIT) : [],
+    schedule: sanitizeSchedule(d.schedule),
   };
 }
 
@@ -76,12 +79,14 @@ interface Store {
   deleteCard: (id: string) => void;
   rateCard: (id: string, rating: Rating) => void;
   resetProgress: (id: string) => void;
+  toggleFlag: (id: string) => void;
   addSentence: (id: string, text: string, status?: UserSentence["status"], structure?: string) => void;
   setSentenceStatus: (cardId: string, sentenceId: string, status: UserSentence["status"]) => void;
   deleteSentence: (cardId: string, sentenceId: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   saveGrammar: (slug: string, patch: { lessons?: number; score?: number }) => void;
   logActivity: (events: Omit<ActivityEvent, "at">[]) => void;
+  updateSchedule: (fn: (s: Schedule) => Schedule) => void;
   importData: (raw: unknown, mode: "replace" | "merge") => number;
   clearAll: () => void;
   restoreSample: () => void;
@@ -90,7 +95,7 @@ interface Store {
 const StoreContext = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<AppData>(() => ({ version: 1, cards: [], settings: DEFAULT_SETTINGS, studyDays: [], grammar: {}, log: [] }));
+  const [data, setData] = useState<AppData>(() => ({ version: 1, cards: [], settings: DEFAULT_SETTINGS, studyDays: [], grammar: {}, log: [], schedule: emptySchedule() }));
   const [ready, setReady] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataRef = useRef(data);
@@ -184,6 +189,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const resetProgress = useCallback((id: string) => mutateCard(id, (c) => ({ ...c, srs: newSrs() })), [mutateCard]);
 
+  const toggleFlag = useCallback((id: string) => mutateCard(id, (c) => ({ ...c, flagged: !c.flagged })), [mutateCard]);
+
   const addSentence = useCallback(
     (id: string, text: string, status?: UserSentence["status"], structure?: string) =>
       mutateCard(id, (c) => ({
@@ -223,6 +230,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const updateSchedule = useCallback((fn: (s: Schedule) => Schedule) => {
+    setData((d) => ({ ...d, schedule: fn(d.schedule) }));
+  }, []);
+
   const importData = useCallback((raw: unknown, mode: "replace" | "merge") => {
     const incoming = sanitize(raw);
     if (mode === "replace") {
@@ -260,17 +271,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteCard,
       rateCard,
       resetProgress,
+      toggleFlag,
       addSentence,
       setSentenceStatus,
       deleteSentence,
       updateSettings,
       saveGrammar,
       logActivity,
+      updateSchedule,
       importData,
       clearAll,
       restoreSample,
     }),
-    [ready, data, addCard, addCards, updateCard, deleteCard, rateCard, resetProgress, addSentence, setSentenceStatus, deleteSentence, updateSettings, saveGrammar, logActivity, importData, clearAll, restoreSample],
+    [ready, data, addCard, addCards, updateCard, deleteCard, rateCard, resetProgress, toggleFlag, addSentence, setSentenceStatus, deleteSentence, updateSettings, saveGrammar, logActivity, updateSchedule, importData, clearAll, restoreSample],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
